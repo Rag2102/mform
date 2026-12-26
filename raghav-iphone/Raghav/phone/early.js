@@ -1,4 +1,4 @@
-/* Runs before the screens. It gives them the iPhone's own microphone, voice, reminders and sharing under the names browsers use. */
+/* Runs before the screens, in the iPhone app and the Mac app. It gives them the device's own microphone, voice, reminders and sharing under the names browsers use. */
 (() => {
   const send = (what, more = {}) => webkit.messageHandlers.phone.postMessage({ do: what, ...more });
   const said = new Map(); let ear = null, turn = 0;
@@ -49,6 +49,10 @@
     notify(state) { if (Reminder.permission === state) return; Reminder.permission = state; this.on.notify?.(); },
     fresh() { this.on.fresh?.(); },
     ims(rows) { this.on.ims?.(rows); },
-    visit(tab) { this.on.visit?.(tab); }
+    visit(tab) { this.on.visit?.(tab); },
+    /* Room for the window buttons on a Mac, and saving before it quits. */
+    frame(up) { document.documentElement.style.setProperty("--up", up + "px"); },
+    back() { this.on.back?.(); },
+    leave() { return this.on.leave?.(); }
   };
 })();

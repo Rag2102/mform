@@ -1,14 +1,19 @@
 """Runs Raghav's app on this computer only: http://127.0.0.1:4817
 
 Everything you type is saved in data/my-data.json, photos in data/photos, and the last
-14 days of older copies in data/backups.
+14 days of older copies in data/backups. With --shared, as Start.command runs it, it uses the
+Mac app's folder instead once there is one, so the app and the browser show the same things.
 """
 import io, json, os, re, secrets, shutil, sys, tempfile, threading, time, urllib.parse, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import band, cricket, photos, refresh as feedlib
+
+APP = os.path.expanduser("~/Library/Application Support/Raghav")
+if "--shared" in sys.argv[1:] and os.path.exists(os.path.join(APP, "my-data.json")):
+    os.environ["RAGHAV_DATA"] = APP
+import band, cricket, photos, refresh as feedlib  # after the lines above, because they look for the folder too
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATIC, DATA = os.path.join(HERE, "static"), os.path.join(HERE, "data")
+STATIC, DATA = os.path.join(HERE, "static"), os.environ.get("RAGHAV_DATA") or os.path.join(HERE, "data")
 MINE, PHOTOS, BACKUPS = os.path.join(DATA, "my-data.json"), os.path.join(DATA, "photos"), os.path.join(DATA, "backups")
 PHOTO_NAME = re.compile(r"[0-9a-f]{12}\.jpg")
 STATE_MAX, PHOTO_MAX, BACKUP_MAX = 20_000_000, 15_000_000, 600_000_000
@@ -170,7 +175,7 @@ class App(BaseHTTPRequestHandler):
             except OSError:
                 return self.send(200, {"updated": None, "sources": {}, "matches": [], "hackathons": []})
         if path == "/api/live":
-            if time.time() - live["at"] > 45:
+            if time.time() - live["at"] > 20:
                 try:
                     live["items"] = feedlib.cricket_page()
                     live["at"] = time.time()

@@ -5,7 +5,7 @@ to it. Nothing is stored; each answer is kept in memory for a few seconds.
 """
 import json, re, threading, time
 from concurrent.futures import ThreadPoolExecutor
-from refresh import get, iso, text
+from refresh import get, iso, pause, text
 
 BASE = "https://site.web.api.espn.com/apis/site/v2/sports/cricket/%s/%s?event=%s&region=in&lang=en"
 SPIN = re.compile(r"break|orthodox|googly|wrist|spin|chinaman", re.I)
@@ -39,7 +39,7 @@ def ball(i):
             "bat": ((who.get("athlete") or {}).get("displayName")) or "", "batR": num(who.get("totalRuns"), int), "batB": num(who.get("faced"), int),
             "bowl": ((by.get("athlete") or {}).get("displayName")) or "", "bowlId": str((by.get("athlete") or {}).get("id") or ""), "batId": str((who.get("athlete") or {}).get("id") or ""),
             "other": (((i.get("otherBatsman") or {}).get("athlete") or {}).get("displayName")) or "", "otherR": num((i.get("otherBatsman") or {}).get("totalRuns"), int), "otherB": num((i.get("otherBatsman") or {}).get("faced"), int),
-            "fig": "%s/%s in %s" % (by.get("wickets", 0), by.get("conceded", 0), by.get("overs", 0)),
+            "fig": "%s/%s in %s" % (by.get("wickets", 0), by.get("conceded", 0), re.sub(r"\.0$", "", str(by.get("overs", 0)))),
             "total": num(inn.get("runs"), int), "wkts": num(inn.get("wickets"), int), "target": num(inn.get("target"), int), "left": num(inn.get("remainingBalls"), int), "limit": num(inn.get("ballLimit"), int)}
 
 
@@ -206,8 +206,10 @@ def load(series, event):
     info, last = s.get("gameInfo") or {}, balls[-1] if balls else None
     note = lambda t: next((text(n["text"], 160) for n in s.get("notes") or [] if n.get("type") == t), "")
     status = comp["status"]
+    chase = {"need": last["target"] - last["total"], "balls": last["left"]} if last and state == "in" and limit and last["target"] > last["total"] and last["left"] > 0 else None
     return {"id": event, "title": s["header"].get("name", "").replace(" v ", " vs "), "detail": text(s["header"].get("description"), 160), "state": state,
-            "summary": text(status.get("longSummary") or status.get("summary"), 200), "start": iso(comp.get("date")), "venue": (info.get("venue") or {}).get("fullName", ""), "country": ((info.get("venue") or {}).get("address") or {}).get("country") or "",
+            "summary": text(status.get("longSummary") or status.get("summary"), 200), "pause": pause(status), "day": text(status.get("session"), 20), "limit": limit, "chase": chase,
+            "batting": next((c["team"]["displayName"] for c in comp["competitors"] if state == "in" and str(c["team"].get("id")) == str(status.get("battingTeamId"))), ""), "start": iso(comp.get("date")), "venue": (info.get("venue") or {}).get("fullName", ""), "country": ((info.get("venue") or {}).get("address") or {}).get("country") or "",
             "series": note("seriesnote"), "teams": [{"name": c["team"]["displayName"], "abbr": c["team"].get("abbreviation", ""), "score": text(c.get("score"), 60), "home": c.get("homeAway") == "home", "won": str(c.get("winner")).lower() == "true"} for c in comp["competitors"]],
             "innings": inn, "tactics": tactics(s, inn, balls, state, limit, whole),
             "now": {k: last[k] for k in ("bat", "batR", "batB", "other", "otherR", "otherB", "bowl", "fig", "over", "p")} if last and state == "in" else None,
@@ -218,12 +220,12 @@ def load(series, event):
 
 
 def match(series, event):
-    """A match, fetched at most every 12 seconds while live and every 10 minutes otherwise."""
+    """A match, fetched at most every 12 seconds in play, 45 seconds when play has stopped, and every 10 minutes otherwise."""
     with guard:
         lock = locks.setdefault(event, threading.Lock())
     with lock:
         old = cache.get(event)
-        if old and time.time() - old["at"] < (12 if old["state"] == "in" else 600 if old["state"] == "post" else 120):
+        if old and time.time() - old["at"] < (45 if old["pause"] else 12 if old["state"] == "in" else 600 if old["state"] == "post" else 120):
             return old
         new = load(series, event)
         if len(cache) > 40:

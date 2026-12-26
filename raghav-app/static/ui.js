@@ -69,7 +69,7 @@ export function open(html, onsave, cls = "") {
   d.innerHTML = `<form method="dialog" novalidate>${html}</form>`;
   $("form", d).onsubmit = e => {
     e.preventDefault(); const f = e.target, err = $(".err", d), wrong = [...f.elements].find(x => x.willValidate && !x.checkValidity());
-    if (wrong) { if (err) err.textContent = `${wrong.closest(".field")?.querySelector("span")?.textContent || wrong.getAttribute("aria-label") || "A field"}: ${wrong.validationMessage}`; wrong.focus(); return; }
+    if (wrong) { if (err) err.textContent = `${wrong.closest(".field")?.querySelector("span")?.textContent || wrong.getAttribute("aria-label") || "A field"}: ${wrong.validationMessage || "finish filling this in, or clear all of it."}`; wrong.focus(); return; }
     const r = onsave && onsave(Object.fromEntries(new FormData(f)), f);
     if (typeof r === "string") err.textContent = r; else if (r !== false) { d.close(); home(d); }
   };

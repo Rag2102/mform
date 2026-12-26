@@ -1,6 +1,6 @@
 import Foundation
 
-/// Answers what the screens ask for. This does inside the phone what the small server does on the Mac.
+/// Answers what the screens ask for. This does inside the iPhone and Mac apps what the small server does for the browser.
 final class Engine {
     struct Reply { var code = 200, type = "application/json", body = Data(), keep = false }
     let store: Store, web: URL, extra: URL?
@@ -9,7 +9,7 @@ final class Engine {
     static let stale = 6.0 * 3600, damaged = "Your saved data can't be read. Open Me and restore a backup."
     static let types = ["html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8", "json": "application/json", "jpg": "image/jpeg", "svg": "image/svg+xml", "webmanifest": "application/manifest+json", "txt": "text/plain; charset=utf-8"]
 
-    /// `web` holds the screens, `extra` the few files only the phone uses.
+    /// `web` holds the screens, `extra` the few files only the app uses.
     init(web: URL, extra: URL? = nil, data: URL) throws { self.web = web; self.extra = extra; store = try Store(data) }
 
     private func ok(_ v: Any?) -> Reply { Reply(body: JSONText.data(v)) }
@@ -26,7 +26,7 @@ final class Engine {
                 case .stale(let now): return Reply(code: 409, body: now)
                 case .bad: return no(400, "bad data")
                 }
-            } catch is Store.Damaged { return no(500, Self.damaged) } catch { return no(507, "There isn't enough space on this phone to save that.") }
+            } catch is Store.Damaged { return no(500, Self.damaged) } catch { return no(507, "There isn't enough free space to save that.") }
         case "POST": return await post(path, body)
         case "DELETE" where path.hasPrefix("/api/photos/") && Store.photoName.fits(String(path.dropFirst(12))): store.removePhoto(String(path.dropFirst(12))); return ok(["ok": true])
         default: return no(403, "blocked")
@@ -40,13 +40,13 @@ final class Engine {
             do { return Reply(body: try store.load()) } catch { return no(500, Self.damaged) }
         case "/api/feed": return Reply(body: (try? Data(contentsOf: store.feed)) ?? JSONText.data(["updated": nil, "sources": [String: Any?](), "matches": [Any?](), "hackathons": [Any?]()] as [String: Any?]))
         case "/api/live":
-            do { return Reply(body: try await memory.get("live", for: { _ in 45 }) { JSONText.data(try await Feeds.cricketPage()) }) } catch { return no(502, "scores unavailable") }
+            do { return Reply(body: try await memory.get("live", for: { _ in 20 }) { JSONText.data(try await Feeds.cricketPage()) }) } catch { return no(502, "scores unavailable") }
         case "/api/band": return ok(["setup": false, "on": false, "again": false, "last": nil, "sees": [Any?]()] as [String: Any?])
         case "/api/photos": return ok(store.photoList())
         default: break
         }
         if let m = Self.match.parts(path) {
-            let age = { (d: Data) -> Double in let s = (try? J(data: d))?["state"].str; return s == "in" ? 12 : s == "post" ? 600 : 120 }
+            let age = { (d: Data) -> Double in let j = try? J(data: d), s = j?["state"].str; return j?["pause"].yes == true ? 45 : s == "in" ? 12 : s == "post" ? 600 : 120 }
             do { return Reply(body: try await memory.get("match/" + m[1], for: age) { JSONText.data(try await Cricket.load(m[0], m[1])) }) } catch { return no(502, "The scorecard couldn't be loaded. Try again in a moment.") }
         }
         if path.hasPrefix("/api/table/"), let cup = Feeds.cups.first(where: { path == "/api/table/" + $0.key }) {
@@ -72,7 +72,7 @@ final class Engine {
         case "/api/photos":
             guard !body.isEmpty, body.count <= Store.photoMax else { return no(400, "Photo is too large.") }
             guard Store.isJPEG(body) else { return no(400, "Not a photo.") }
-            do { return ok(["name": try store.addPhoto(body)]) } catch { return no(507, "There isn't enough space on this phone for that photo.") }
+            do { return ok(["name": try store.addPhoto(body)]) } catch { return no(507, "There isn't enough free space for that photo.") }
         case "/api/find-photo":
             guard let ask = try? J(data: body), ask["q"].v is [Any], ask["q"].list.allSatisfy({ $0.v is String }) else { return no(400, "bad data") }
             let q = ask["q"].list.prefix(4).map { Words.cut(Self.odd.replace($0.str, " "), 80).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

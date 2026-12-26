@@ -147,6 +147,8 @@ enum Cricket {
         guard !state.isEmpty else { throw WebTrouble(description: "no match") }
         let (items, whole) = state == "pre" ? ([], false) : await deliveries(series, event), live = state == "in"
         let balls = items.ordered { ($0["period"].int, $0["sequence"].num) < ($1["period"].int, $1["sequence"].num) }.map(Ball.init), inn = innings(s), limit = balls.map(\.limit).max() ?? 0, last = balls.last, venue = s["gameInfo"]["venue"]
+        let chase: [String: Any?]? = last.flatMap { live && limit > 0 && $0.target > $0.total && $0.left > 0 ? ["need": $0.target - $0.total, "balls": $0.left] : nil }
+        let batting = live ? comp["competitors"].list.first { $0["team"]["id"].str == status["battingTeamId"].str }?["team"]["displayName"].str ?? "" : ""
         func brief(_ b: Ball) -> [String: Any?] { ["p": b.p, "over": b.over, "short": b.short, "text": b.text, "runs": b.runs, "out": b.out, "how": b.how, "kind": b.kind] }
         let cards = inn.map { i -> [String: Any?] in
             var d: [String: Any?] = ["n": i.n, "team": i.team, "abbr": i.abbr, "runs": i.runs, "wkts": i.wkts, "overs": i.overs, "end": i.end, "target": i.target]
@@ -156,6 +158,7 @@ enum Cricket {
             return d
         }
         return ["id": event, "title": head["name"].str.replacingOccurrences(of: " v ", with: " vs "), "detail": Words.plain(head["description"], 160), "state": state, "summary": Words.plain(status["longSummary"].yes ? status["longSummary"] : status["summary"], 200),
+                "pause": Feeds.pause(status), "day": Words.plain(status["session"], 20), "limit": limit, "chase": chase, "batting": batting,
                 "start": Day.ist(comp["date"]), "venue": venue["fullName"].str, "country": venue["address"]["country"].str, "series": s["notes"].list.first { $0["type"].str == "seriesnote" }.map { Words.plain($0["text"], 160) } ?? "",
                 "teams": comp["competitors"].list.map { c in ["name": c["team"]["displayName"].str, "abbr": c["team"]["abbreviation"].str, "score": Words.plain(c["score"], 60), "home": c["homeAway"].str == "home", "won": c["winner"].str.lowercased() == "true"] as [String: Any?] },
                 "innings": cards, "tactics": tactics(s, inn, balls, live: live, limit: limit, whole: whole),

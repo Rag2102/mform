@@ -1,5 +1,5 @@
-/* The parts only the iPhone app has: reminders that arrive when it's closed, sharing, and matching the status bar. */
-import { A, $, api, flush, toast } from "./ui.js";
+/* The parts only the iPhone app and the Mac app have: reminders that arrive when it's closed, sharing, and matching the edges of the screen. */
+import { A, $, api, flush, sync, toast } from "./ui.js";
 import { dayPlan, habitDue, habitDone, addDays, ymd, mins, pad, clock, safeUrl } from "./lib.js";
 import { listen } from "./voice.js";
 import { ATTENDFORMS, arrived, reader } from "./attend.js";
@@ -42,6 +42,8 @@ setInterval(plan, 2000);
 on.notify = () => { if (A.tab === "me" && !$("dialog[open]")) A.render(); plan(true); };
 /* New matches and hackathons have arrived. */
 on.fresh = async () => { try { A.feed = await api("/api/feed"); if (!$("dialog[open]") && !A.arrange) A.render(); } catch { /* the next check brings them */ } };
+on.back = sync; /* the browser version may have saved something meanwhile */
+on.leave = async () => { await flush(); await api("/api/state"); };
 on.visit = tab => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); A.go(tab); };
 
 /* IMS opens in its own screen. When you press the button there, the rows of the attendance table arrive here to be checked and saved. */
@@ -58,6 +60,8 @@ document.addEventListener("click", async e => {
 }, true);
 
 /* ---------- small touches ---------- */
+/* An empty date or time box shows an example, such as 12:30 PM. mac.css fades it, so it doesn't look filled in. */
+document.addEventListener("input", e => { if (/^(date|time|month|datetime-local)$/.test(e.target.type)) e.target.dataset.has = e.target.value ? "yes" : "no"; }, true);
 document.addEventListener("change", e => { if (e.target.matches?.("input.tick") && e.target.checked) send("tap"); }, true);
 document.addEventListener("click", e => { if (e.target.closest?.("[data-do=habit-tick], [data-do=mic], [data-do=listen], [data-do=p-pause]")) send("tap"); }, true);
 /* The clock and battery at the top turn dark on light screens, and the edges take the page's colour. */

@@ -3,7 +3,7 @@ import { DAYS, LONG, MONTHS_LONG, WEEK, ymd, ym, pad, dayOf, addDays, mins, esc,
 import { A, icon, go, dateBox, link, meter, count, tick, title, photo, addForm } from "./ui.js";
 import { habitTicks, noticed } from "./habits.js";
 import { cover, stampFace, tilt } from "./travel.js";
-import { shirt } from "./kit.js";
+import { scoreCard, shownMatch, todaysMatches } from "./score.js";
 import { matchScore } from "./cricket.js";
 import { pan, finding, IDEAS } from "./bucket.js";
 import { envelopes } from "./money.js";
@@ -51,11 +51,9 @@ export const WIDGETS = {
     return [list.length ? `<span class="dim small">${list.length} to do</span>` : "", `${addForm("task", "Submit assignment fri 5pm", "New task", icon("plus") + '<span class="sr">Add task</span>')}${list.length ? `<ul class="w-list">${list.slice(0, z === "l" ? 30 : 12).map(t => `<li class="k-task">${tick("task", t.id, false, t.text)}<button class="main" data-do="task" data-id="${esc(t.id)}"><span class="name">${esc(t.text)}</span></button>${t.due ? `<span class="at${t.due < key ? " late" : ""}">${t.due === key ? (t.time ? clock(t.time) : "Today") : when(daysTo(t.due, now))}</span>` : ""}</li>`).join("")}</ul>` : `<p class="dim small">Nothing to do. Add a day and time and you'll get a reminder.</p>`}`]; } },
   habits: { name: "Habits", sizes: "ml", first: "m", tab: "habits", draw(now, z) { return [link("Add a habit", "habit"), habitTicks(now) + (z === "l" ? noticed(now, 2) : "")]; } },
   match: { name: "Next match", sizes: "sml", first: "m", tab: "cricket", cls: "ground", draw(now, z) {
-    const live = Object.values(A.live).find(m => m.state === "in" && (m.india || m.teams.some(t => A.S.settings.teams.includes(t.name)))), m = live || matchList(A.S, A.feed, now).find(m => m.event || m.sport !== "cricket"), mine = A.S.mine.filter(x => x.type === "match" && x.start && x.start.slice(0, 10) >= ymd(now)).sort((a, b) => a.start.localeCompare(b.start))[0];
-    if (mine && (!m || (!live && mine.start < m.start))) return ["", `<button class="tie-in" data-do="own" data-id="${esc(mine.id)}"><b>${esc(mine.title)}</b><small>${nice(mine.start)}${mine.start.length > 10 ? `, ${clock(mine.start.slice(11, 16))}` : ""}</small></button>`];
-    if (!m) return ["", bare("No match coming up in the sports you follow.", "Open Cricket", "cricket-back")];
-    const n = daysTo(m.start, now), until = Math.round((new Date(m.start) - now) / 6e4), t = m.teams || [];
-    return [live ? `<span class="live">Live</span>` : "", `<button class="tie-in" ${m.event ? `data-do="match" data-id="${esc(m.event)}"` : `data-tab="sports"`}>${t.length > 1 ? `<span class="pair-up">${shirt(t[0])}${z === "s" ? "" : `<span class="vs"><b>${live ? esc(t.map(x => x.score).filter(Boolean).map(s => s.split(" (")[0]).join("  ")) || "Live" : until > 0 && until < 1440 ? gap(until) : n > 0 ? when(n).replace("In ", "") : "Today"}</b><small>${live ? "" : until > 0 && until < 1440 ? "to go" : n > 1 ? "to go" : clock(m.start.slice(11, 16))}</small></span>`}${shirt(t[1])}</span>` : ""}<span class="who">${esc(m.title)}<small>${live ? esc(live.summary || "") : `${n > 1 ? nice(m.start) : when(n)}${m.weekend ? "" : `, ${clock(m.start.slice(11, 16))}`}`}</small></span></button>`]; } },
+    const list = todaysMatches(now), m = shownMatch(now, list), live = m?.state === "in", mine = A.S.mine.filter(x => x.type === "match" && x.start && x.start.slice(0, 10) >= ymd(now)).sort((a, b) => a.start.localeCompare(b.start))[0];
+    if (mine && (!m || (!live && !A.pick && mine.start < m.start))) return ["", `<button class="tie-in" data-do="own" data-id="${esc(mine.id)}"><b>${esc(mine.title)}</b><small>${nice(mine.start)}${mine.start.length > 10 ? `, ${clock(mine.start.slice(11, 16))}` : ""}</small></button>`];
+    return m ? scoreCard(now, z, list) : !A.feed.updated ? ["", bare("Getting the match list. The first time takes a few seconds.")] : ["", bare("No match coming up in the sports you follow.", "Open Cricket", "cricket-back")]; } },
   money: { name: "Money", sizes: "sm", first: "s", tab: "money", draw(now, z) {
     const m = monthMoney(A.S, ym(now), now), b = A.S.budget.total;
     return [z === "m" ? link("Add", "spend") : `<button class="icon" data-do="spend" aria-label="Add spending">${icon("plus")}</button>`, `<p class="figure">${rupees(b ? Math.abs(m.left) : m.spent)}<small>${b ? (m.left >= 0 ? "left" : "over") : "spent"}</small></p>${envelopes(m, z === "m")}`]; } },
@@ -92,7 +90,7 @@ export function board(S) {
   return ok.length ? ok : FIRST.map(k => ({ k, z: WIDGETS[k].first }));
 }
 function frame(w, now, i, n) {
-  const d = WIDGETS[w.k], out = d.draw(now, w.z), [right, body] = Array.isArray(out) ? out : [null, out], name = d.head || d.name;
+  const d = WIDGETS[w.k], out = d.draw(now, w.z), [right, body, title] = Array.isArray(out) ? out : [null, out], name = title || d.head || d.name;
   return `<section class="widget z-${w.z} w-${w.k} ${d.cls || ""}" data-w="${w.k}" aria-label="${d.name}">
     <div class="w-in"${A.arrange ? " inert" : ""}>${right === null ? body : `<div class="w-head"><h2><button data-tab="${d.tab}">${name}</button></h2>${right}</div><div class="w-body">${body}</div>`}</div>
     ${A.arrange ? `<div class="w-edit"><span class="grip" data-grip>${icon("grip")}</span><b>${d.name}</b><div class="w-tools"><button class="round" data-do="w-move" data-id="${w.k}" data-i="-1" aria-label="Move ${d.name} earlier" ${i ? "" : "disabled"}>${icon("earlier")}</button><button class="round" data-do="w-move" data-id="${w.k}" data-i="1" aria-label="Move ${d.name} later" ${i < n - 1 ? "" : "disabled"}>${icon("later")}</button>${d.sizes.length > 1 ? `<button class="btn small" data-do="w-size" data-id="${w.k}" aria-label="${d.name}: ${SIZES[w.z]}. Change size">${icon("size")}${SIZES[w.z]}</button>` : ""}<button class="round" data-do="w-hide" data-id="${w.k}" aria-label="Remove ${d.name}" ${n > 1 ? "" : "disabled"}>${icon("x")}</button></div></div>` : ""}</section>`;

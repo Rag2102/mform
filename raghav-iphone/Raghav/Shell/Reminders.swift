@@ -1,6 +1,6 @@
 import UserNotifications
 
-/// Reminders the phone keeps by itself, so they arrive even when the app is closed.
+/// Reminders the iPhone or Mac keeps by itself, so they arrive even when the app is closed.
 @MainActor final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Called with the link and the section when you press a reminder.
     var open: (String, String) -> Void = { _, _ in }
@@ -13,7 +13,7 @@ import UserNotifications
     }
     func ask() async -> String { _ = try? await center.requestAuthorization(options: [.alert, .sound]); return await status() }
 
-    /// Replaces everything that was planned. iPhones hold 64 at most, so the soonest 60 are kept and the rest follow later.
+    /// Replaces everything that was planned. They hold 64 at most, so the soonest 60 are kept and the rest follow later.
     func plan(_ list: [J]) async {
         turn += 1; let mine = turn; guard await status() == "granted", mine == turn else { return }
         center.removeAllPendingNotificationRequests()

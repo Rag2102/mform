@@ -1,0 +1,18 @@
+/* Only the Mac app uses this: room at the top for the window's three buttons. --up is 0 in full screen. */
+:root { --up: 28px; }
+button, nav, .chip, .btn, .tick, summary, #dock, #side { -webkit-user-select: none; user-select: none; }
+#view { padding-top: calc(18px + var(--up)); }
+#dock { top: calc(18px + var(--up)); }
+#side { top: calc(8px + var(--up)); }
+#offline { top: calc(8px + var(--up)); }
+/* What scrolls under the window buttons fades out, so they stay easy to see. */
+body::before { content: ""; position: fixed; z-index: 14; left: 0; right: 0; top: 0; height: calc(var(--up) + 6px); pointer-events: none; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); -webkit-mask: linear-gradient(#000 62%, #0000); mask: linear-gradient(#000 62%, #0000); }
+.sheet, #talk { max-height: calc(100dvh - 2 * var(--up) - 24px); }
+#talk { overflow-y: auto; }
+#light { padding-top: calc(14px + var(--up)); }
+#player { padding-top: var(--up); }
+@media (max-width: 760px) { #dock { top: auto; } }
+/* Safari draws the colour choices for a habit at its own small size unless told otherwise. */
+.papers input { width: 100%; height: 100%; }
+/* An empty date or time box shows an example. Faded, it reads as one. */
+:is(input[value=""]:not([data-has=yes]), input[data-has=no]):not(:focus-within)::-webkit-datetime-edit { opacity: .42; filter: grayscale(1); }

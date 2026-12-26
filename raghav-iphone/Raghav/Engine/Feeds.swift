@@ -11,6 +11,10 @@ enum Feeds {
     private static let young = Rx("Under-19|\\bA vs\\b")
     static func table(_ number: String) -> String { "https://site.web.api.espn.com/apis/v2/sports/cricket/\(number)/standings?region=in&lang=en" }
 
+    // Why play has stopped, in the source's own words. "Live" and anything else that isn't a stoppage is left out.
+    private static let stopped = Rx("rain|delay|light|wet|stump|lunch|\\btea\\b|dinner|drinks|break|stopp|suspend|interrupt|time ?out", ignoringCase: true)
+    static func pause(_ status: J) -> String { let said = Words.plain(status["type"]["description"], 60); return status["type"]["state"].str == "in" && stopped.has(said) ? said : "" }
+
     private static func match(_ league: J, _ e: J) -> [String: Any?]? {
         let sides = e["competitors"].list.prefix(2), names = sides.map { $0["displayName"].str }, series = league["name"].str
         let cup = cups.first { league["id"].str == $0.number || series == $0.name }?.key ?? ""
@@ -19,7 +23,7 @@ enum Feeds {
         guard !cup.isEmpty || top, !young.has(names.joined(separator: " vs ") + " " + series), let start = Day.ist(e["date"]) else { return nil }
         let s = e["fullStatus"]
         return ["id": "cricket-" + e["id"].str, "sport": "cricket", "title": e["name"].str.replacingOccurrences(of: " v ", with: " vs "), "series": series, "detail": Words.plain(e["description"], 120),
-                "start": start, "end": Day.ist(e["endDate"]), "venue": e["location"].str, "url": e["link"].str, "state": e["status"].v as? String, "summary": Words.plain(s["longSummary"].yes ? s["longSummary"] : s["summary"], 160),
+                "start": start, "end": Day.ist(e["endDate"]), "venue": e["location"].str, "url": e["link"].str, "state": e["status"].v as? String, "summary": Words.plain(s["longSummary"].yes ? s["longSummary"] : s["summary"], 160), "pause": pause(s),
                 "teams": sides.map { ["name": $0["displayName"].str, "abbr": $0["abbreviation"].str, "score": Words.plain($0["score"], 40)] as [String: Any?] },
                 "india": top && names.contains { $0 == "India" || $0 == "India Women" }, "top": top, "cup": cup, "women": w, "event": e["id"].str, "league": league["id"].str]
     }

@@ -87,7 +87,7 @@ enum Day {
         c.timeZone = p[6].isEmpty ? ist : TimeZone(secondsFromGMT: (p[6] == "-" ? -1 : 1) * (n[7] * 3600 + n[8] * 60))
         return calendar.date(from: c).map(write)
     }
-    /// The date on this phone, for naming copies.
+    /// The date here, for naming copies.
     static func here(_ format: String = "yyyy-MM-dd", _ d: Date = Date()) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f.string(from: d)
     }

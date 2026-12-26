@@ -7,7 +7,7 @@ import base64, datetime as D, hashlib, json, os, re, secrets, threading, time
 import urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEYS = os.path.join(HERE, "data", "band.json")
+KEYS = os.path.join(os.environ.get("RAGHAV_DATA") or os.path.join(HERE, "data"), "band.json")
 AUTH = os.environ.get("BAND_AUTH", "https://accounts.google.com/o/oauth2/v2/auth")
 TOKEN = os.environ.get("BAND_TOKEN", "https://oauth2.googleapis.com/token")
 REVOKE = os.environ.get("BAND_REVOKE", "https://oauth2.googleapis.com/revoke")

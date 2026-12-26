@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FEED = os.path.join(HERE, "data", "feed.json")
+FEED = os.path.join(os.environ.get("RAGHAV_DATA") or os.path.join(HERE, "data"), "feed.json")
 IST = timezone(timedelta(hours=5, minutes=30))
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140 Safari/537.36"
 CRICKET = "https://site.web.api.espn.com/apis/personalized/v2/scoreboard/header?sport=cricket&region=in&lang=en"
@@ -54,6 +54,16 @@ def text(s, n=140):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(s or "")))).strip()[:n]
 
 
+# Why play has stopped, in the source's own words. "Live" and anything else that isn't a stoppage is left out.
+STOPPED = re.compile(r"rain|delay|light|wet|stump|lunch|\btea\b|dinner|drinks|break|stopp|suspend|interrupt|time ?out", re.I)
+
+
+def pause(status):
+    kind = status.get("type") or {}
+    said = text(kind.get("description"), 60)
+    return said if kind.get("state") == "in" and STOPPED.search(said) else ""
+
+
 def parse_match(league, e):
     teams = [{"name": c.get("displayName", ""), "abbr": c.get("abbreviation", ""),
               "score": text(c.get("score"), 40)} for c in e.get("competitors", [])[:2]]
@@ -70,7 +80,7 @@ def parse_match(league, e):
     return {"id": "cricket-%s" % e["id"], "sport": "cricket", "title": e.get("name", "").replace(" v ", " vs "),
             "series": series, "detail": text(e.get("description"), 120), "start": iso(e.get("date")),
             "end": iso(e.get("endDate")), "venue": e.get("location") or "", "url": e.get("link") or "",
-            "state": e.get("status"), "summary": text(status.get("longSummary") or status.get("summary"), 160),
+            "state": e.get("status"), "summary": text(status.get("longSummary") or status.get("summary"), 160), "pause": pause(status),
             "teams": teams, "india": india, "top": bool(top), "cup": cup, "women": women, "event": str(e["id"]), "league": str(league.get("id") or "")}
 
 

@@ -11,7 +11,7 @@ export const isLive = m => m.state === "in";
 const startsIn = (m, now) => { const n = daysTo(m.start, now); return `${n > 1 ? nice(m.start) : when(n)}, ${clock(m.start.slice(11, 16))}`; };
 export const matchScore = m => {
   const l = A.live[m.id] || m, s = (l.teams || []).filter(t => t.score).map(t => `${t.abbr || t.name} ${t.score}`).join(", ");
-  return l.state === "in" ? `<div class="live small">Live now${s ? ": " + esc(s) : ""}${l.summary && l.summary !== "Live" ? ". " + esc(l.summary) : ""}</div>` : l.state === "post" ? `<div class="small">${esc(l.summary || "Finished")}</div>` : "";
+  return l.state === "in" ? `<div class="live small${l.pause ? " stopped" : ""}">${esc(l.pause || "Live now")}${s ? ": " + esc(s) : ""}${!l.pause && l.summary && l.summary !== "Live" ? ". " + esc(l.summary) : ""}</div>` : l.state === "post" ? `<div class="small">${esc(l.summary || "Finished")}</div>` : "";
 };
 
 export function watchBox(m, full) {
@@ -30,7 +30,7 @@ function card(m, now) {
   const multi = matchEnd(m) > m.start.slice(0, 10);
   return `<article class="fixture${isLive(m) ? " is-live" : ""}"${colours(m)}><button class="open" data-do="match" data-id="${esc(m.event)}"><span class="small about">${isLive(m) ? `<span class="live">Live</span>` : ""}${leagueTag(m)}<span class="dim">${esc(about(m))}</span></span>
     ${(m.teams || []).map(teamLine).join("")}
-    <span class="when">${m.state === "pre" ? `${startsIn(m, now)}${multi ? `, until ${nice(matchEnd(m))}` : ""}` : esc(m.summary || "")}</span></button>${m.state === "post" ? "" : `<div class="acts">${watchBox(m)}${calButton(m)}</div>`}</article>`;
+    <span class="when">${m.state === "pre" ? `${startsIn(m, now)}${multi ? `, until ${nice(matchEnd(m))}` : ""}` : esc(m.pause || m.summary || "")}</span></button>${m.state === "post" ? "" : `<div class="acts">${watchBox(m)}${calButton(m)}</div>`}</article>`;
 }
 
 /* The big match on top: what's live, else the next one that matters to you. */
@@ -40,7 +40,7 @@ function big(m, now, d) {
   const teams = d?.teams || m.teams || [], state = d?.state || m.state, live = state === "in", [a, b] = teams, face = t => { const { runs, ov } = parts(t || {}); return `<span class="corner${t?.won ? " won" : ""}">${shirt(t)}<span class="t-name">${esc(t?.name)}</span>${state === "pre" ? "" : `<b>${esc(runs || (live ? "Yet to bat" : ""))}</b><small>${esc(ov)}</small>`}</span>`; };
   return `<div class="ground arena${live ? " is-live" : ""}"${colours({ teams })}>${ground}<div class="arena-in"><p class="small">${live ? `<span class="live">Live</span>` : ""}${leagueTag(m)}${esc(d?.detail || [about(m), m.cup ? "" : m.venue].filter(Boolean).join(", "))}</p>
     <div class="faceoff">${face(a)}<span class="middle">${state === "pre" ? `<b>${until(m, now)}</b><small>${new Date(m.start) > now ? "to go" : ""}</small>` : `<b class="v">v</b>`}</span>${face(b)}</div>
-    <p class="status">${state === "pre" ? startsIn(m, now) : esc((d?.summary || m.summary || "").replace(/^Live$/, ""))}</p>`;
+    <p class="status">${state === "pre" ? startsIn(m, now) : esc([d ? d.pause : m.pause, (d?.summary || m.summary || "").replace(/^Live$/, "")].filter(Boolean).join(". "))}</p>`;
 }
 function lead(list, now) {
   const fav = m => m.india || (m.teams || []).some(t => A.S.settings.teams.includes(t.name)), live = list.filter(isLive), pre = list.filter(m => m.state === "pre"), near = ymd(addDays(now, 3));
@@ -64,7 +64,7 @@ export function cricketView(now) {
     ${hero ? `<section aria-label="${isLive(hero) ? "Live now" : "Next match"}">${big(hero, now)}<div class="acts"><button class="btn main" data-do="match" data-id="${esc(hero.event)}">${isLive(hero) ? "Scorecard and commentary" : "Match centre"}</button>${watchBox(hero)}${calButton(hero)}</div></div></div></section>` : `<section class="panel"><p class="dim">No matches to show here right now.</p></section>`}
     ${cup ? league(f, list, now) : ""}
     ${live.length ? `<section>${sub("Also live")}${rows(live)}</section>` : ""}${next.length ? `<section>${sub("Coming up")}${rows(show)}${next.length > show.length ? `<p class="acts center"><button class="btn" data-do="more">Show all ${next.length}</button></p>` : ""}</section>` : ""}${done.length ? `<section>${sub("Just finished")}${rows(done.slice(0, 9))}</section>` : ""}
-    <p class="dim small">Scores come from ESPNcricinfo and update every minute here, every 20 seconds inside a match. Times are in IST. Shirt colours are drawn for this app.</p>`;
+    <p class="dim small">Scores come from ESPNcricinfo and update every 30 seconds here, every 20 seconds inside a match. Times are in IST. Shirt colours are drawn for this app.</p>`;
 }
 
 const card2 = i => `<section class="panel"><div class="head"><h2>${esc(i.team)} ${i.runs}${i.wkts < 10 ? "/" + i.wkts : ""}</h2><span class="dim">${esc(String(i.overs))} overs${i.end && !["complete", "all out"].includes(i.end) ? ", " + esc(i.end) : i.end === "all out" ? ", all out" : ""}${i.target ? `, target ${i.target}` : ""}</span></div>

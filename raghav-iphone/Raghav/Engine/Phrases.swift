@@ -1,6 +1,6 @@
 import Foundation
 
-/// Cuts what the phone hears into sentences, so each one can be acted on while you carry on talking.
+/// Cuts what the app hears into sentences, so each one can be acted on while you carry on talking.
 struct Phrases {
     static let pause = 1.3
     private(set) var text = ""

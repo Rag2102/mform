@@ -2,7 +2,7 @@ import AVFoundation
 import Speech
 
 /// Listens through the microphone and passes on each sentence as soon as it's finished.
-/// Speech is turned into text on the phone whenever the phone can do that for Indian English.
+/// Speech is turned into text on the device whenever it can do that for Indian English. The iPhone app and the Mac app share this.
 @MainActor final class Listener {
     /// Called with "start", "part", "final", "error" or "end", and the words.
     var tell: (String, String) -> Void = { _, _ in }
@@ -26,17 +26,22 @@ import Speech
         guard let maker else { return tell("error", "language-not-supported") }
         guard maker.isAvailable else { return tell("error", "network") }
         do {
+            #if os(iOS)
             let s = AVAudioSession.sharedInstance()
             try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP]); try s.setActive(true, options: .notifyOthersOnDeactivation)
+            #endif
             let mic = engine.inputNode, format = mic.outputFormat(forBus: 0); guard format.sampleRate > 0, format.channelCount > 0 else { throw CancellationError() }
             Self.connect(mic, format, feed)
             on = true; ending = false; quick = 0; next(maker); engine.prepare(); try engine.start()
         } catch { drop(); return tell("error", "audio-capture") }
         clock = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in Task { @MainActor in self?.check() } }
         // A phone call, Siri, or headphones coming and going ends this turn cleanly. The screen starts another if you're still talking.
-        for n in [AVAudioSession.interruptionNotification, Notification.Name.AVAudioEngineConfigurationChange] {
-            watchers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.close() } })
-        }
+        #if os(iOS)
+        let breaks = [AVAudioSession.interruptionNotification, Notification.Name.AVAudioEngineConfigurationChange]
+        #else
+        let breaks = [Notification.Name.AVAudioEngineConfigurationChange]
+        #endif
+        for n in breaks { watchers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.changed() } }) }
         tell("start", "")
     }
     private static func mayRecord() async -> Bool { await withCheckedContinuation { c in AVAudioApplication.requestRecordPermission { c.resume(returning: $0) } } }
@@ -71,13 +76,30 @@ import Speech
         ending = true; engine.stop(); feed.set(nil); let mine = round
         DispatchQueue.main.asyncAfter(deadline: .now() + (phrases.text.isEmpty ? 0.6 : 1.5)) { [weak self] in if let self, on, round == mine { close() } }
     }
+    /// Bluetooth headphones change over just after a Mac starts listening, so there it carries on with the new microphone.
+    private func changed() {
+        #if os(macOS)
+        let mic = engine.inputNode, format = mic.outputFormat(forBus: 0)
+        if on, !ending, format.sampleRate > 0, format.channelCount > 0 { engine.stop(); Self.connect(mic, format, feed); engine.prepare(); if (try? engine.start()) != nil { return } }
+        #endif
+        close()
+    }
     private func close() { guard on else { return }; if let t = phrases.take() { tell("final", t) }; drop(); tell("end", "") }
     /// Stops at once and forgets what was half said.
     func drop() {
         session += 1; round += 1; clock?.invalidate(); clock = nil; watchers.forEach(NotificationCenter.default.removeObserver); watchers = []; _ = phrases.take()
         guard on else { return }
         on = false; ending = false; engine.stop(); engine.inputNode.removeTap(onBus: 0); feed.set(nil); task?.cancel(); task = nil
+        Self.release()
+    }
+}
+
+extension Listener {
+    /// Lets other apps' sound come back to full. A Mac doesn't lower it in the first place.
+    static func release() {
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 }
 
@@ -88,14 +110,16 @@ import Speech
     override init() { super.init(); voice.delegate = self }
 
     func say(_ text: String, _ id: Int) {
+        #if os(iOS)
         let s = AVAudioSession.sharedInstance(); try? s.setCategory(.playback, mode: .spokenAudio, options: .duckOthers); try? s.setActive(true)
+        #endif
         let u = AVSpeechUtterance(string: text), all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-IN" }
         u.voice = all.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-IN"); ids[ObjectIdentifier(u)] = id; voice.speak(u)
     }
     func quiet() { voice.stopSpeaking(at: .immediate) }
     private func ended(_ u: ObjectIdentifier) {
         guard let id = ids.removeValue(forKey: u) else { return }
-        if ids.isEmpty { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        if ids.isEmpty { Listener.release() }
         done(id)
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { let k = ObjectIdentifier(u); Task { @MainActor in ended(k) } }

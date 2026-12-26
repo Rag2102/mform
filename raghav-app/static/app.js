@@ -10,6 +10,7 @@ import { WALLPAPERS } from "./wallpapers.js";
 import { setup, talk, openTalk, closeTalk, listen, dictate, reply, stop, speak } from "./voice.js";
 import { findMatch } from "./cricket.js";
 import { board, WIDGETS } from "./today.js";
+import { shownMatch } from "./score.js";
 import { slide } from "./board.js";
 import { LEAGUES } from "./kit.js";
 import { hunt, another, retryPics } from "./bucket.js";
@@ -51,7 +52,7 @@ A.go = (tab, item = "", back) => {
   if (same) return; scrollTo(0, 0);
   const dir = was === tab ? 1 : Math.sign(ORDER.indexOf(tab) - ORDER.indexOf(was)) || 1;
   if (!calm.matches) [...$("#view").children].slice(0, 6).forEach((el, i) => el.animate([{ opacity: 0, transform: `translateY(${dir * 26}px)` }, { opacity: 1, transform: "none" }], { duration: 420, delay: i * 28, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" }));
-  if (tab === "cricket") { document.body.classList.add("lights"); clearTimeout(lamps); lamps = setTimeout(() => document.body.classList.remove("lights"), 1600); item ? loadMatch() : (loadLive(), loadTable()); }
+  if (tab === "cricket") { document.body.classList.add("lights"); clearTimeout(lamps); lamps = setTimeout(() => document.body.classList.remove("lights"), 1600); item ? loadMatch() : (loadLive(), loadTable()); } else if (tab === "today") { loadLive(); loadMatch(); }
 };
 let lamps; /* the floodlights flicker on once, when you walk in */
 /* Travel and Money are daylight, Cricket is a sunny outfield, and everything else is smoked glass. Travel has soft music. */
@@ -229,7 +230,7 @@ const DO = {
   hf: k => { A.filter.hack = k; A.render(); }, lf: k => { A.filter.log = k; A.more = 40; A.render(); }, cr: k => { A.filter.cr = k; A.more = 40; A.render(); loadTable(); }, team: n => { A.S.settings.teams = flip(A.S.settings.teams, n); save(); toast(A.S.settings.teams.includes(n) ? `${n} matches now show on Today and in Calendar.` : `No longer following ${n}.`); }, "match-tab": k => { A.matchTab = k; A.render(); }, "av-tab": k => { A.avatarTab = k; A.render(); },
   star(id) { if (A.S.saved[id]) delete A.S.saved[id]; else { const x = A.feed.hackathons.find(x => x.id === id); if (!x) return; A.S.saved[id] = x; toast("Added to your dates."); } save(); },
   hide: id => { change(() => { A.S.hidden[id] = 1; delete A.S.saved[id]; }); toast("Hidden.", true); }, unhide: () => { A.S.hidden = {}; save(); toast("Hidden listings are back."); },
-  match: id => { A.matchError = ""; if (A.tab === "cricket" && A.item === id) loadMatch(); else A.go("cricket", id); }, "cricket-back": () => A.go("cricket"),
+  match: id => { A.matchError = ""; if (A.tab === "cricket" && A.item === id) loadMatch(); else A.go("cricket", id); }, "cricket-back": () => A.go("cricket"), "score-pick": id => { A.pick = id; A.render(); loadMatch(); },
   async refresh(_, el) { el.disabled = true; el.textContent = "Refreshing"; toast("Checking for new listings. This takes up to a minute."); try { const r = await api("/api/refresh", { method: "POST" }); await loadFeed(); toast(r.ran ? "Listings are up to date." : "A refresh is already running."); } catch { toast("Couldn't refresh. Check your internet connection."); } A.render(); },
   ics(id) {
     const m = A.feed.matches.find(x => x.id === id), x = m || find("mine", id); if (!x) return; const s = icsAt(x.start), len = !m ? 2 : /Test/.test(m.detail) ? 8 : /ODI/.test(m.detail) ? 8 : m.sport === "football" ? 2 : 4;
@@ -333,7 +334,7 @@ document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $("dialog[open]")) return; if (e.key === "m" || e.key === "M") { e.preventDefault(); menu(!sideOpen(), true); } if (e.key === "v" || e.key === "V") { e.preventDefault(); DO.mic(); } if (e.key === "/") { e.preventDefault(); openTalk(false); $("#talk input").focus(); }
 });
 $("#dialog").addEventListener("cancel", () => asked());
-$$("dialog").forEach(d => d.addEventListener("close", () => { for (const id of ["#toast", "#tip"]) { const t = $(id); if (d.contains(t)) document.body.append(t); } if (d.id === "talk" || d.id === "dialog") stop(); }));
+$$("dialog").forEach(d => d.addEventListener("close", () => { for (const id of ["#toast", "#tip"]) { const t = $(id); if (d.contains(t)) document.body.append(t); } if (d.id === "talk" || d.id === "dialog") stop(); if (A.late && !$("dialog[open]")) { A.late = false; A.render(); } }));
 
 /* ---------- wallpaper: a new one each time you open the app ---------- */
 const mineWalls = () => [...A.S.walls, ...A.S.trips.flatMap(t => (t.photos || []).filter(p => p.fav).map(p => p.f))].filter(photo).map(f => ({ id: "p:" + f, src: photo(f), title: "Your photo", at: "center" }));
@@ -360,9 +361,13 @@ async function wall(next) {
 
 /* ---------- live data and reminders ---------- */
 async function loadFeed() { A.feed = await api("/api/feed"); }
+/* New scores are drawn at once, or as soon as the pop-up in front closes. */
+const showScores = () => { if ($("dialog[open]")) A.late = true; else A.render(); };
+/* A match's own page is ahead of the list of matches, so the list takes its word for up to a minute and a half. */
+function agree() { const d = A.match, l = d && Object.values(A.live).find(m => m.event === d.id); if (l && d.at * 1000 > (A.liveAt || 0) - 9e4) Object.assign(l, { state: d.state, pause: d.pause }, d.teams.some(t => t.score) && { teams: d.teams }, d.state === "post" && { summary: d.summary }); }
 async function loadLive() {
-  const now = Date.now(), on = A.feed.matches.some(m => m.sport === "cricket" && (m.india || m.top || m.cup) && +new Date(m.start) < now + 9e5 && matchEnd(m) >= today()); if (!on || document.hidden) return;
-  try { const l = await api("/api/live"); A.live = Object.fromEntries(l.map(m => [m.id, m])); if (!$("dialog[open]") && ["today", "cricket", "sports"].includes(A.tab) && !A.arrange) A.render(); } catch { /* keep the last score */ }
+  const now = Date.now(), on = A.feed.matches.some(m => m.sport === "cricket" && (m.india || m.top || m.cup) && +new Date(m.start) < now + 9e5 && matchEnd(m) >= ymd(addDays(new Date(), -1))); if (!on || document.hidden) return;
+  try { const l = await api("/api/live"); A.live = Object.fromEntries(l.map(m => [m.id, m])); A.liveAt = Date.now(); agree(); if (A.tab === "today" && A.match?.id !== onShow()?.event) loadMatch(); if (["today", "cricket", "sports"].includes(A.tab) && !A.arrange) showScores(); } catch { /* keep the last score */ }
 }
 /* A league's points table, kept for ten minutes. */
 const tableAt = {};
@@ -370,9 +375,11 @@ async function loadTable() {
   const k = A.tab === "cricket" && !A.item && LEAGUES[A.filter.cr] ? A.filter.cr : ""; if (!k || Date.now() - (tableAt[k] || 0) < 6e5) return; tableAt[k] = Date.now();
   try { A.tables[k] = await api("/api/table/" + k); if (A.tab === "cricket" && !$("dialog[open]")) A.render(); } catch { tableAt[k] = 0; }
 }
+/* The match being looked at: the open one in Cricket, or the live one on Today's card. */
+const onShow = () => { if (A.tab === "cricket") return A.item ? findMatch(A.item) : null; const w = A.tab === "today" && !A.arrange && board(A.S).find(w => w.k === "match"), m = w && w.z !== "s" ? shownMatch(new Date()) : null; return m?.event && m.state !== "pre" ? m : null; };
 async function loadMatch() {
-  const id = A.item, m = A.tab === "cricket" && findMatch(id); if (!m || document.hidden) return;
-  try { const d = await api(`/api/match/${m.league}/${id}`); if (A.item === id) { A.match = d; A.matchError = ""; A.render(); } } catch { if (A.item === id && A.match?.id !== id) { A.matchError = id; A.render(); } }
+  const m = onShow(), id = m?.event; if (!m || document.hidden || (A.tab === "today" && m.state === "post" && A.match?.id === id)) return;
+  try { const d = await api(`/api/match/${m.league}/${id}`); if (onShow()?.event === id) { A.match = d; A.matchError = ""; agree(); showScores(); } } catch { if (A.item === id && A.match?.id !== id) { A.matchError = id; A.render(); } }
 }
 const told = new Set();
 function remind() {
@@ -402,7 +409,8 @@ async function start() {
     const m = nowMin(); if (m === minute) return; minute = m; const c = $("#clock"); if (c) { c.textContent = `${Math.floor(m / 60) % 12 || 12}:${pad(m % 60)}`; c.nextElementSibling.textContent = m < 720 ? "am" : "pm"; }
     if (day !== today()) { day = today(); wall(true); daily(); A.render(); } remind(); if (A.tab === "today" && !A.arrange && !$("dialog[open]")) A.render(); hunt();
   }, 1000);
-  setInterval(loadLive, 60000); setInterval(() => { if (A.tab === "cricket" && A.item && (!A.match || A.match.state !== "post")) loadMatch(); }, 20000);
+  if (!A.feed.updated) { const t = setInterval(async () => { await loadFeed().catch(() => {}); if (A.feed.updated) { clearInterval(t); showScores(); loadLive(); } }, 3000); } /* the very first start */
+  setInterval(loadLive, 30000); setInterval(() => { if (A.tab === "today" || (A.item && (!A.match || A.match.state !== "post"))) loadMatch(); }, 20000);
   setInterval(async () => { if (!A.feed.updated || Date.now() - new Date(A.feed.updated) > 216e5) { await loadFeed().catch(() => {}); if (!$("dialog[open]")) A.render(); } }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) { left = Date.now(); stopMusic(); return; } sync(); loadLive(); loadMatch(); mood(); if (Date.now() - left > 18e5) wall(true); daily(); });
   addEventListener("resize", () => { moveLens(true); soften(); });

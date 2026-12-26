@@ -13,7 +13,8 @@ MAC, APP = os.path.join(HERE, "..", "raghav-app"), os.path.join(HERE, "Raghav")
 WEB = os.path.join(APP, "web")
 SKIP = {"app.webmanifest", ".DS_Store"}
 
-# file: [(what it says on the Mac, what it says on the iPhone), ...]. Each one has to be found, or this stops.
+# file: [(what it says in the browser, what it says on the iPhone), ...]. Each one has to be found, or this stops.
+# ../raghav-mac/build.py starts from the same list.
 CHANGES = {
     "index.html": [
         ('<link rel="manifest" href="app.webmanifest">\n', ""),
@@ -51,7 +52,7 @@ CHANGES = {
         ("No band, or don't want to set that up?", "Bring in your sleep and steps"),
         ("Or type a day in.", "Or type a day in, or say \"slept 7 hours\"."),
         ("Type today's number in, or let the band do it.", "Type today's number in, or bring in a file."),
-        ("export function bandLine(now) {\n", "export function bandLine(now) {\n  return \"\"; /* connecting a band only works on the Mac for now */\n"),
+        ("export function bandLine(now) {\n", "export function bandLine(now) {\n  return \"\"; /* connecting a band only works in the browser version for now */\n"),
     ],
     "fitness.js": [("Sleep and band", "Sleep and steps")],
     "attend.js": [
@@ -63,11 +64,11 @@ CHANGES = {
 }
 
 
-def screens():
-    tmp = WEB + ".new"
+def screens(out=WEB, changes=CHANGES):
+    tmp = out + ".new"
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.copytree(os.path.join(MAC, "static"), tmp, ignore=lambda d, names: [n for n in names if n in SKIP])
-    for name, swaps in CHANGES.items():
+    for name, swaps in changes.items():
         path = os.path.join(tmp, name)
         with open(path, encoding="utf-8") as f:
             s = f.read()
@@ -78,9 +79,9 @@ def screens():
             s = s.replace(old, new)
         with open(path, "w", encoding="utf-8") as f:
             f.write(s)
-    shutil.rmtree(WEB, ignore_errors=True)
-    os.rename(tmp, WEB)
-    print("Screens copied: %d files" % sum(len(f) for _, _, f in os.walk(WEB)))
+    shutil.rmtree(out, ignore_errors=True)
+    os.rename(tmp, out)
+    print("Screens copied: %d files" % sum(len(f) for _, _, f in os.walk(out)))
 
 
 def data():
