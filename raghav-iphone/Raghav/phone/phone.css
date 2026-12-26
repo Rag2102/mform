@@ -1,0 +1,22 @@
+/* Only the iPhone app uses this: room for the notch and the home bar, and touch instead of a mouse. */
+:root { --up: env(safe-area-inset-top); --down: env(safe-area-inset-bottom); --lft: env(safe-area-inset-left); --rgt: env(safe-area-inset-right); -webkit-text-size-adjust: 100%; }
+body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+button, nav, .chip, .btn, .tick, summary, label, #dock, #side { -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+/* Smaller text in a box would make the iPhone zoom in when you type. */
+input, select, textarea { font-size: max(16px, 1em) !important; }
+/* iPhones draw date and time boxes as wide as they like unless told otherwise. */
+:is(input[type=date], input[type=time], input[type=month], input[type=datetime-local]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; text-align: left; } ::-webkit-date-and-time-value { text-align: left; min-height: 1.45em; }
+.papers input { width: 100%; height: 100%; }
+#speak kbd { display: none; }
+#side { background: color-mix(in oklch, var(--glass), var(--solid) 78%); } #side :focus-visible { outline-color: transparent; }
+#view { padding-top: calc(18px + var(--up)); padding-left: calc(16px + var(--lft)); padding-right: calc(16px + var(--rgt)); }
+#side { top: calc(8px + var(--up)); bottom: calc(8px + var(--down)); left: calc(14px + var(--lft)); overflow-y: auto; scrollbar-width: none; }
+#credit { padding-bottom: calc(92px + var(--down)); } #toast { bottom: calc(88px + var(--down)) !important; } #offline { top: calc(8px + var(--up)); }
+/* What scrolls under the clock and battery fades out, so they stay readable. */
+body::before { content: ""; position: fixed; z-index: 14; left: 0; right: 0; top: 0; height: calc(var(--up) + 10px); pointer-events: none; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); -webkit-mask: linear-gradient(#000 62%, #0000); mask: linear-gradient(#000 62%, #0000); }
+.sheet, #talk { max-height: calc(100dvh - var(--up) - var(--down) - 24px); }
+#talk { overflow-y: auto; }
+#light { padding: calc(14px + var(--up)) calc(14px + var(--rgt)) calc(14px + var(--down)) calc(14px + var(--lft)); }
+#player { padding-top: var(--up); padding-bottom: var(--down); padding-left: var(--lft); padding-right: var(--rgt); }
+@media (min-width: 761px) { #dock { left: calc(18px + var(--lft)); top: calc(18px + var(--up)); } #view { padding-left: calc(84px + var(--lft)); padding-right: calc(24px + var(--rgt)); } #credit { padding-bottom: calc(20px + var(--down)); } #toast { bottom: calc(20px + var(--down)) !important; } }
+@media (max-width: 400px) { #side button { height: 40px; } }

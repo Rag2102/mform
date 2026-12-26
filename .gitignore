@@ -1,0 +1,20 @@
+# Personal data. Never goes into git: what you type, your photos, backups and the band's sign-in keys.
+raghav-app/data/
+raghav-iphone/Raghav/start.zip*
+
+# Made from raghav-app/static by raghav-iphone/prepare.py
+raghav-iphone/Raghav/web/
+raghav-iphone/Raghav/web.new/
+
+# Test tools with paths that only work on the computer they were written on
+raghav-iphone/checks/
+
+# Backups downloaded from the app
+raghav-app-backup-*.zip
+
+__pycache__/
+.DS_Store
+.claude/
+xcuserdata/
+build/
+DerivedData/

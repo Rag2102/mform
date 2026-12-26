@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="same-origin">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#1b1917">
+<title>Raghav</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to the page</a>
+<div id="wall" aria-hidden="true"><div class="pics"></div><div class="soft"></div><div class="turf"></div><div class="shade"></div></div>
+<div id="dock"><button id="menu" class="round glass" data-do="menu" aria-label="Open the menu" aria-expanded="false" aria-controls="side"></button><button id="mic" class="round glass" data-do="mic" data-tip="Speak" aria-label="Speak"></button></div>
+<div id="scrim" aria-hidden="true"></div>
+<aside id="side" class="glass" inert>
+  <nav aria-label="Sections"><span id="lens" aria-hidden="true"></span><div id="nav"></div></nav>
+  <button id="speak" data-do="talk"></button>
+  <button id="me" data-tab="me"></button>
+</aside>
+<section id="peek" class="glass" aria-label="Preview" inert></section>
+<main id="view" tabindex="-1"></main>
+<footer id="credit"></footer>
+<div id="offline" role="alert" hidden>Not saved yet. The app has lost its connection to this computer's server and will keep trying. Check that the Start window is open.</div>
+<dialog id="dialog" class="sheet"></dialog>
+<dialog id="light" aria-label="Photo"></dialog>
+<dialog id="player" aria-label="Guided workout"></dialog>
+<dialog id="talk" aria-label="Voice and commands"></dialog>
+<dialog id="ask" class="sheet small"></dialog>
+<div id="toast" role="status"></div>
+<div id="tip" aria-hidden="true"></div>
+<script type="module" src="app.js"></script>
+<noscript>This app needs JavaScript.</noscript>
+</body>
+</html>
