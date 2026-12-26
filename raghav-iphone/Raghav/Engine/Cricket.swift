@@ -5,6 +5,8 @@ import Foundation
 enum Cricket {
     private static func address(_ series: String, _ what: String, _ event: String) -> String { "https://site.web.api.espn.com/apis/site/v2/sports/cricket/\(series)/\(what)?event=\(event)&region=in&lang=en" }
     private static let spin = Rx("break|orthodox|googly|wrist|spin|chinaman", ignoringCase: true), comma = Rx("\\s+,")
+    /// The Big Bash names twelve: one of them only bats and one only fields.
+    private static let tossed = Rx("^(.+?) ?, elected to (bat|field)\\b"), only = Rx("^(.+?): \\(Designated batter - (.+?)\\), \\(Designated fielder - (.+?)\\)$")
 
     /// Runs an over, to two places, the way a scorecard writes it.
     static func rate(_ runs: Int, _ balls: Int) -> Double { balls == 0 ? 0 : Double(String(format: "%.2f", 6 * Double(runs) / Double(balls)))! }
@@ -24,10 +26,31 @@ enum Cricket {
     }
     struct Batter { let name: String, c: Bool, pos, r, b, f, s: Int, how: String, notOut: Bool }
     struct Bowler { let name, o: String, m, r, w: Int, e: String, d: Int }
-    struct Innings { let n: Int, team, abbr: String, runs, wkts: Int, overs: Double, end: String, target: Int; var extras: String?, bat = [Batter](), bowl = [Bowler]() }
+    struct Innings { let n: Int, team, abbr: String, runs, wkts: Int, overs: Double, end: String, target: Int; var extras: String?, bat = [Batter](), bowl = [Bowler](), yet = [(pos: Int, name: String)]() }
 
-    private static func innings(_ s: J) -> [Innings] {
-        var out = [Innings]()
+    /// Who won the toss and what they chose, once it has been made.
+    private static func toss(_ s: J) -> [String: Any?]? {
+        guard let n = s["notes"].list.first(where: { $0["type"].str == "toss" }), let m = tossed.parts(Words.plain(n["text"], 120)) else { return nil }
+        return ["team": m[0], "chose": m[1]]
+    }
+    struct Player { let name: String, c, k: Bool, role, bats, bowls, only: String, off, on: Bool }
+    struct Side { let team, abbr: String, names: [Player] }
+    /// The players named for this match, in the order they are listed to bat.
+    private static func elevens(_ s: J) -> [Side] {
+        var jobs = [String: (bats: String, fields: String)](); for n in s["notes"].list { if let m = only.parts(Words.plain(n["text"], 200)) { jobs[m[0]] = (m[1], m[2]) } }
+        return s["rosters"].list.compactMap { r in
+            let team = r["team"]["displayName"].str, job = jobs[team]
+            let names = r["roster"].list.map { p -> Player in
+                let a = p["athlete"], name = a["displayName"].str, style = { (k: String) in Words.plain(a["style"].list.first { $0["type"].str == k }?["description"] ?? J(nil), 40) }
+                return Player(name: name, c: p["captain"].yes, k: p["position"]["name"].str == "Wicketkeeper", role: Words.plain(a["position"]["name"], 40), bats: style("batting"), bowls: style("bowling"),
+                              only: name.isEmpty ? "" : name == job?.bats ? "bat" : name == job?.fields ? "field" : "", off: p["subbedOut"].yes, on: p["subbedIn"].yes)
+            }
+            return names.isEmpty ? nil : Side(team: team, abbr: r["team"]["abbreviation"].str, names: names)
+        }
+    }
+
+    private static func innings(_ s: J, _ named: [Side]) -> [Innings] {
+        var out = [Innings](); let cannot = Set(named.flatMap { q in q.names.filter { $0.only == "field" || $0.off }.map { q.team + "\n" + $0.name } })
         for c in s["header"]["competitions"][0]["competitors"].list {
             for l in c["linescores"].list where l["isBatting"].yes {
                 out.append(Innings(n: l["period"].int, team: c["team"]["displayName"].str, abbr: c["team"]["abbreviation"].str, runs: l["runs"].int, wkts: l["wickets"].int, overs: l["overs"].num, end: l["description"].str, target: l["target"].int))
@@ -45,6 +68,8 @@ enum Cricket {
                         if out[i].team == side, t("batted") == "1" {
                             let how = Words.plain(part["statistics"]["batting"]["outDetails"]["shortText"], 90), still = st["outs"] == nil || t("outs") == "0"
                             out[i].bat.append(Batter(name: name, c: p["captain"].yes, pos: n("battingPosition") == 0 ? 99 : n("battingPosition"), r: n("runs"), b: n("ballsFaced"), f: n("fours"), s: n("sixes"), how: how.isEmpty ? still ? "not out" : "out" : how, notOut: still))
+                        } else if out[i].team == side, t("batted") == "0", !cannot.contains(side + "\n" + name) {
+                            out[i].yet.append((n("battingPosition") == 0 ? 99 : n("battingPosition"), name))
                         } else if out[i].team != side, t("bowled") == "1" {
                             out[i].bowl.append(Bowler(name: name, o: t("overs"), m: n("maidens"), r: n("conceded"), w: n("wickets"), e: t("economyRate"), d: n("dots")))
                         }
@@ -63,7 +88,7 @@ enum Cricket {
                 out[i].bowl = rows.map { x in Bowler(name: x["playerName"].str, o: x["overs"].str, m: x["maidens"].int, r: x["conceded"].int, w: x["wickets"].int, e: x["economyRate"].str, d: 0) }
             }
         }
-        for i in out.indices { out[i].bat = out[i].bat.ordered { $0.pos < $1.pos }; out[i].bowl = out[i].bowl.ordered { ($1.w, $0.r) < ($0.w, $1.r) } }
+        for i in out.indices { out[i].bat = out[i].bat.ordered { $0.pos < $1.pos }; out[i].bowl = out[i].bowl.ordered { ($1.w, $0.r) < ($0.w, $1.r) }; out[i].yet = out[i].yet.ordered { $0.pos < $1.pos } }
         return out.ordered { $0.n < $1.n }
     }
 
@@ -142,11 +167,20 @@ enum Cricket {
         return ((n <= 8 ? first["items"].list : []) + more.compactMap { $0 }.flatMap { $0["items"].list }, n <= 8 && !more.contains { $0 == nil })
     }
 
+    /// How many seconds an answer stays good: 12 in play, 45 when play has stopped or the toss is near, and longer otherwise.
+    static func keep(_ m: J) -> Double {
+        switch m["state"].str {
+        case "in": return m["pause"].yes ? 45 : 12
+        case "post": return 600
+        default: return m["start"].yes && m["start"].str < Day.write(Date().addingTimeInterval(4500)) ? 45 : 120
+        }
+    }
+
     static func load(_ series: String, _ event: String) async throws -> [String: Any?] {
         let s = try await Web.json(address(series, "summary", event)), head = s["header"], comp = head["competitions"][0], status = comp["status"], state = status["type"]["state"].str
         guard !state.isEmpty else { throw WebTrouble(description: "no match") }
         let (items, whole) = state == "pre" ? ([], false) : await deliveries(series, event), live = state == "in"
-        let balls = items.ordered { ($0["period"].int, $0["sequence"].num) < ($1["period"].int, $1["sequence"].num) }.map(Ball.init), inn = innings(s), limit = balls.map(\.limit).max() ?? 0, last = balls.last, venue = s["gameInfo"]["venue"]
+        let balls = items.ordered { ($0["period"].int, $0["sequence"].num) < ($1["period"].int, $1["sequence"].num) }.map(Ball.init), named = elevens(s), inn = innings(s, named), limit = balls.map(\.limit).max() ?? 0, last = balls.last, venue = s["gameInfo"]["venue"]
         let chase: [String: Any?]? = last.flatMap { live && limit > 0 && $0.target > $0.total && $0.left > 0 ? ["need": $0.target - $0.total, "balls": $0.left] : nil }
         let batting = live ? comp["competitors"].list.first { $0["team"]["id"].str == status["battingTeamId"].str }?["team"]["displayName"].str ?? "" : ""
         func brief(_ b: Ball) -> [String: Any?] { ["p": b.p, "over": b.over, "short": b.short, "text": b.text, "runs": b.runs, "out": b.out, "how": b.how, "kind": b.kind] }
@@ -154,17 +188,19 @@ enum Cricket {
             var d: [String: Any?] = ["n": i.n, "team": i.team, "abbr": i.abbr, "runs": i.runs, "wkts": i.wkts, "overs": i.overs, "end": i.end, "target": i.target]
             d["bat"] = i.bat.map { ["name": $0.name, "c": $0.c, "pos": $0.pos, "r": $0.r, "b": $0.b, "f": $0.f, "s": $0.s, "how": $0.how, "in": $0.notOut] as [String: Any?] }
             d["bowl"] = i.bowl.map { ["name": $0.name, "o": $0.o, "m": $0.m, "r": $0.r, "w": $0.w, "e": $0.e, "d": $0.d] as [String: Any?] }
+            d["yet"] = i.yet.map(\.name)
             if let x = i.extras { d["extras"] = x }
             return d
         }
+        let sides = named.map { q -> [String: Any?] in ["team": q.team, "abbr": q.abbr, "names": q.names.map { ["name": $0.name, "c": $0.c, "k": $0.k, "role": $0.role, "bats": $0.bats, "bowls": $0.bowls, "only": $0.only, "off": $0.off, "on": $0.on] as [String: Any?] }] }
         return ["id": event, "title": head["name"].str.replacingOccurrences(of: " v ", with: " vs "), "detail": Words.plain(head["description"], 160), "state": state, "summary": Words.plain(status["longSummary"].yes ? status["longSummary"] : status["summary"], 200),
                 "pause": Feeds.pause(status), "day": Words.plain(status["session"], 20), "limit": limit, "chase": chase, "batting": batting,
                 "start": Day.ist(comp["date"]), "venue": venue["fullName"].str, "country": venue["address"]["country"].str, "series": s["notes"].list.first { $0["type"].str == "seriesnote" }.map { Words.plain($0["text"], 160) } ?? "",
                 "teams": comp["competitors"].list.map { c in ["name": c["team"]["displayName"].str, "abbr": c["team"]["abbreviation"].str, "score": Words.plain(c["score"], 60), "home": c["homeAway"].str == "home", "won": c["winner"].str.lowercased() == "true"] as [String: Any?] },
-                "innings": cards, "tactics": tactics(s, inn, balls, live: live, limit: limit, whole: whole),
+                "toss": toss(s), "elevens": sides, "innings": cards, "tactics": tactics(s, inn, balls, live: live, limit: limit, whole: whole),
                 "now": live ? last.map { ["bat": $0.bat, "batR": $0.batR, "batB": $0.batB, "other": $0.other, "otherR": $0.otherR, "otherB": $0.otherB, "bowl": $0.bowl, "fig": $0.fig, "over": $0.over, "p": $0.p] as [String: Any?] } : nil,
                 "balls": Array(balls.suffix(36).reversed().map(brief)), "wickets": Array(balls.filter(\.out).suffix(10).reversed().map { ["p": $0.p, "over": $0.over, "how": $0.how, "total": $0.total, "wkts": $0.wkts] as [String: Any?] }),
-                "squads": s["squads"].list.map { q in ["team": q["team"]["displayName"].str, "names": q["athletes"].list.prefix(20).map { $0["displayName"].str + ($0["captain"].yes ? " (captain)" : "") }] as [String: Any?] },
+                "squads": s["squads"].list.map { q in ["team": q["team"]["displayName"].str, "names": q["athletes"].list.prefix(30).map { $0["displayName"].str + ($0["captain"].yes ? " (captain)" : "") }] as [String: Any?] },
                 "url": head["links"].list.first { $0["rel"].list.contains { $0.str == "summary" } && $0["href"].str.hasPrefix("https://") }?["href"].str ?? "https://www.espncricinfo.com/live-cricket-score", "at": Date().timeIntervalSince1970]
     }
 

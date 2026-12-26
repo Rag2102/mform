@@ -7,11 +7,11 @@ import { LOOKS, lookOf } from "./looks.js";
 import { FORMS, askNotify } from "./forms.js";
 import { understand } from "./command.js";
 import { WALLPAPERS } from "./wallpapers.js";
-import { setup, talk, openTalk, closeTalk, listen, dictate, reply, stop, speak } from "./voice.js";
-import { findMatch } from "./cricket.js";
+import { setup, talk, openTalk, closeTalk, listen, stopListening, speakIcon, dictate, reply, stop, speak } from "./voice.js";
+import { leadMatch, findMatch } from "./cricket.js";
 import { board, WIDGETS } from "./today.js";
 import { shownMatch } from "./score.js";
-import { slide } from "./board.js";
+import { slide, fit, unroll } from "./board.js";
 import { LEAGUES } from "./kit.js";
 import { hunt, another, retryPics } from "./bucket.js";
 import { paperOf } from "./habits.js";
@@ -108,13 +108,17 @@ addEventListener("touchend", e => {
 let pressed = false, waiting = false;
 addEventListener("pointerdown", () => { pressed = true; }, true);
 for (const t of ["pointerup", "pointercancel", "blur"]) addEventListener(t, () => { pressed = false; if (waiting) setTimeout(() => { if (waiting && !pressed) A.render(); }); }, true);
-A.render = () => {
-  if (!A.S) return; if (pressed) { waiting = true; return; } waiting = false; const kept = $$("#view .w-body, #view .receipts, #view .scroll").map(e => [e.scrollTop, e.scrollLeft]), open = $$("#view details").map(d => d.open), view = $("#view"), f = document.activeElement, inside = f && view.contains(f), which = f => `form[data-form="${f.dataset.form}"]` + ["cat", "id"].map(k => f.dataset[k] ? `[data-${k}="${CSS.escape(f.dataset[k])}"]` : `:not([data-${k}])`).join(""), typed = $$("form[data-form] input[type=text], form[data-form] select", view).map(e => [which(e.form), e.name, e.value]);
+A.render = quiet => {
+  if (!A.S) return; if (pressed) { waiting = true; return; } waiting = false;
+  const name = "on-" + A.tab + (A.item ? " one" : ""), html = VIEWS[A.tab](new Date()), same = A.drawn === name; if (quiet === true && same && html === A.html) return; /* new scores that change nothing on this page */
+  /* Safari empties the page for a moment while it swaps the contents. Without its old height held, that moment sends you back to the top. */
+  const at = scrollY; $("#view").style.minHeight = same ? $("#view").offsetHeight + "px" : ""; const kept = $$("#view .w-body, #view .receipts, #view .scroll").map(e => [e.scrollTop, e.scrollLeft]), open = $$("#view details").map(d => d.open), view = $("#view"), f = document.activeElement, inside = f && view.contains(f), which = f => `form[data-form="${f.dataset.form}"]` + ["cat", "id"].map(k => f.dataset[k] ? `[data-${k}="${CSS.escape(f.dataset[k])}"]` : `:not([data-${k}])`).join(""), typed = $$("form[data-form] input[type=text], form[data-form] select", view).map(e => [which(e.form), e.name, e.value]);
   const sel = !inside ? null : f.form?.dataset.form && f.name ? `${which(f.form)} [name="${f.name}"]` : f.dataset.in ? `[data-in="${f.dataset.in}"]` : f.dataset.set ? `[data-set="${f.dataset.set}"]` : f.dataset.do ? `[data-do="${f.dataset.do}"]${["id", "k", "i", "day", "date", "month"].filter(k => f.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(f.dataset[k])}"]`).join("")}` : null, caret = inside && f.type !== "checkbox" && f.selectionStart;
-  view.className = "on-" + A.tab + (A.item ? " one" : ""); view.innerHTML = VIEWS[A.tab](new Date());
-  if (A.drawn === view.className) $$("#view details").forEach((d, i) => { d.open = !!open[i]; }); if (A.drawn === view.className) $$("#view .w-body, #view .receipts, #view .scroll").forEach((e, i) => { if (kept[i]) [e.scrollTop, e.scrollLeft] = kept[i]; }); A.drawn = view.className;
+  view.className = name; view.innerHTML = A.html = html;
+  if (same) $$("#view details").forEach((d, i) => { d.open = !!open[i]; }); if (same) $$("#view .w-body, #view .receipts, #view .scroll").forEach((e, i) => { if (kept[i]) [e.scrollTop, e.scrollLeft] = kept[i]; }); A.drawn = name; fit();
   for (const [form, name, v] of typed) { const e = v && $(`${form} [name="${name}"]`, view); if (e) e.value = v; }
   if (sel) { const n = $(sel, view); if (n) { n.focus({ preventScroll: true }); if (typeof caret === "number") try { n.setSelectionRange(caret, caret); } catch { /* not a text box */ } } }
+  if (same) { view.getBoundingClientRect(); view.style.minHeight = ""; if (scrollY !== at) scrollTo({ top: at, behavior: "instant" }); }
   $("#me").innerHTML = `<img src="${myFace()}" alt=""><span class="label">${esc(A.S.name)}</span>`; $("#me").setAttribute("aria-label", `Me, ${A.S.name}`); A.peekAgain(); animate(view); hunt(); const wk = $(".fit-week"); if (wk && wk.scrollWidth > wk.clientWidth) { const d = $(`[data-id="${A.fitDay || today()}"]`, wk)?.parentElement; if (d) wk.scrollLeft = d.offsetLeft - wk.offsetLeft - (wk.clientWidth - d.offsetWidth) / 2; }
 };
 
@@ -197,18 +201,18 @@ const DO = {
   arrange() { if (!A.arrange) A.S.widgets = board(A.S); A.arrange = !A.arrange; A.render(); if (A.arrange) scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); },
   "w-move"(k, el) { const l = [...A.S.widgets], i = l.findIndex(w => w.k === k), j = i + +el.dataset.i; if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; slide(() => { A.S.widgets = l; save(); }); },
   "w-size"(k) { const w = A.S.widgets.find(w => w.k === k), z = WIDGETS[k].sizes; slide(() => { w.z = z[(z.indexOf(w.z) + 1) % z.length]; save(); }); },
-  "w-hide": k => slide(() => { A.S.widgets = A.S.widgets.filter(w => w.k !== k); save(); }), "w-show": k => slide(() => { A.S.widgets.push({ k, z: WIDGETS[k].first }); save(); }), "w-reset": () => slide(() => { A.S.widgets = []; A.S.widgets = board(A.S); save(); }),
+  "w-more": unroll, "w-hide": k => slide(() => { A.S.widgets = A.S.widgets.filter(w => w.k !== k); save(); }), "w-show": k => slide(() => { A.S.widgets.push({ k, z: WIDGETS[k].first }); save(); }), "w-reset": () => slide(() => { A.S.widgets = []; A.S.widgets = board(A.S); save(); }),
   /* fitness */
   ...PLAYER, ...BAND, ...ATTEND, "fit-tab": k => { A.go("fitness", k); }, "fit-start": id => startSession(id), "move-now": id => { dlg().close(); startMove(id); }, "moves-f": k => { A.filter.moves = k; A.render(); }, "fit-level": n => { A.S.plan.level = +n; save(); },
   "fit-day"(k, el) { if (k > today()) { const p = planDay(A.S, dayOf(k)); return toast(`${LONG[dayOf(k).getDay()]}: ${p.name}. ${p.why}.`); } A.fitDay = k; A.render(); if (!el.closest(".daily")) $("#view .daily")?.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); },
   "fit-step": n => { const d = ymd(addDays(dayOf(A.fitDay || today()), +n)); if (d <= today()) { A.fitDay = d; A.render(); } }, "fit-more": () => { A.fitMore = (A.fitMore || 14) + 30; A.render(); },
   "fit-quick"(name, el) { change(() => APPLY.workout({ name, mins: +el.dataset.k, km: 0, date: today(), plan: el.dataset.plan || "" })); toast(`${name}, ${el.dataset.k} min, on today's record.`, true); }, "workout-new": (name, el) => FORMS.workout(null, { name, plan: el.dataset.plan }), "workout-on": k => FORMS.workout(null, { date: k }),
   "fit-csv"() { const q = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }, keys = [...new Set([...A.S.workouts, ...A.S.weights, ...A.S.waists].map(x => x.date).concat(Object.keys(A.S.body)))].sort(), l = keys.map(k => { const r = dayRecord(A.S, k); return [k, r.workouts.map(w => [w.name, detail(w)].filter(Boolean).join(": ")).join("; "), r.mins || "", r.steps || "", r.sleep ? (r.sleep.asleep / 60).toFixed(1) : "", r.rhr || "", r.kg || "", r.cm || ""].map(q).join(","); }); download("\ufeff" + ["Date,What I did,Minutes,Steps,Hours asleep,Resting heart rate,Weight (kg),Waist (cm)", ...l].join("\r\n") + "\r\n", `fitness-${today()}.csv`, "text/csv"); toast("Spreadsheet downloaded."); },
-  "bucket-go": () => { A.go("bucket"); $("#view input")?.focus(); }, "hack-go": () => A.go("hackathons"), "hack-view": k => A.go("hackathons", k),
+  "hack-go": () => A.go("hackathons"), "hack-view": k => A.go("hackathons", k),
   "hack-set": (id, el) => { const h = find("hacks", id), k = el.dataset.k, r = el.getBoundingClientRect(); change(() => { h.result = k; }); if (k === "won") party(r.left + r.width / 2, r.top); if (k !== "part") FORMS.hack(id); else toast("Saved on your record.", true); },
   "hack-join"(id) { const on = A.S.hacks.find(h => h.from === id), x = A.feed.hackathons.find(x => x.id === id); if (on) return A.go("hackathons", "record"); if (!x) return; change(() => APPLY.hack({ name: x.title, start: (x.start || "").slice(0, 10), end: (x.end || "").slice(0, 10), deadline: x.deadline || "", place: x.online ? "Online" : x.place || "", link: x.url || "", result: "going", from: id })); toast("On your record. The dates are on Today and in Calendar.", true); },
   close: () => { asked(); dlg().close(); }, menu: () => menu(!sideOpen(), true), mic: () => { said = []; openTalk(); }, undo: () => { const m = undo(); if (talk().open) reply(m); toast(m); },
-  talk: () => { menu(false); said = []; openTalk(); }, listen, example: t => { stop(); const r = run(t); if (talk().open) reply(r.say, r.undo); }, "talk-close": closeTalk, dictate: () => { if (!said.length || !$(".said li", dlg())) said = []; dictate(today(), $("#dictate-note")); }, "said-form": n => { const f = said.find(x => x.n === n)?.form; if (f) { closeTalk(); FORMS[f.form === "owed" ? "owe" : f.form](null, f.data); } }, "said-off": n => { const x = said.find(x => x.n === n); if (!x) return; if (x.ids?.length) takeBack(x.ids); else undo(); said = said.filter(y => y !== x); drawSaid(); },
+  talk: () => { menu(false); said = []; openTalk(); }, listen: () => listen(), "listen-stop": stopListening, "talk-speak": () => { A.S.settings.speak = !A.S.settings.speak; if (!A.S.settings.speak) window.speechSynthesis?.cancel(); save(true); speakIcon(); }, example: t => { stop(); const r = run(t); if (talk().open) reply(r.say, r.undo); }, "talk-close": closeTalk, dictate: () => { if (!said.length || !$(".said li", dlg())) said = []; dictate(today(), $("#dictate-note")); }, "said-form": n => { const f = said.find(x => x.n === n)?.form; if (f) { closeTalk(); FORMS[f.form === "owed" ? "owe" : f.form](null, f.data); } }, "said-off": n => { const x = said.find(x => x.n === n); if (!x) return; if (x.ids?.length) takeBack(x.ids); else undo(); said = said.filter(y => y !== x); drawSaid(); },
   month(n) { const d = new Date(), [y, m] = A.month || [d.getFullYear(), d.getMonth()], x = new Date(y, m + +n, 1); A.month = n === "0" ? null : [x.getFullYear(), x.getMonth()]; A.render(); },
   "money-month"(n) { const x = dayOf((A.moneyMonth || ym(new Date())) + "-01"), y = ym(new Date(x.getFullYear(), x.getMonth() + +n, 1)); A.moneyMonth = y >= ym(new Date()) ? null : y; A.more = 40; A.render(); },
   "habit-month"(n) { const x = dayOf((A.habitMonth || ym(new Date())) + "-01"), y = ym(new Date(x.getFullYear(), x.getMonth() + +n, 1)); A.habitMonth = y >= ym(new Date()) ? null : y; A.habitPick = ""; A.render(); },
@@ -255,13 +259,17 @@ const DO = {
   async "light-del"(id) { const [t, f] = id.split("/"); if (!await ask("Delete this photo from the app?", "Delete photo", "This can't be undone. Your original photo stays where it was.")) return; const x = find("trips", t); x.photos = x.photos.filter(p => p.f !== f); if (A.S.settings.photo === "p:" + f) { A.S.settings.wall = "mix"; A.S.settings.photo = ""; } save(); $("#light").close(); await removePhotos([f]); },
   async "del-pic"(id) { const [k, f] = id.split("/"); if (!await ask("Remove this photo from the app?", "Remove photo", "This can't be undone. Your original photo stays where it was.")) return; A.S.days[k].photos = A.S.days[k].photos.filter(x => x !== f); save(); FORMS.day(k); await removePhotos([f]); },
   /* me */
-  look: k => { if (!LOOKS[k]) return; A.S.settings.look = k; save(); mood(); }, design: () => { A.designOpen = !A.designOpen; A.render(); },
+  look: k => { if (!LOOKS[k]) return; A.S.settings.look = k; save(); mood(); }, design: () => design(!A.designOpen),
   av: (v, el) => { A.S.avatar.mode = "drawn"; A.S.avatar.opt[el.dataset.k] = v; save(); }, "av-drawn": () => { A.S.avatar.mode = "drawn"; save(); }, wall: () => wall(true), pickwall: id => { A.S.settings.wall = "fixed"; A.S.settings.photo = id; save(); wall(); },
   async "del-wall"() { const f = A.S.settings.photo.slice(2); if (!A.S.walls.includes(f)) { A.S.settings.wall = "mix"; A.S.settings.photo = ""; save(); return wall(); } if (!await ask("Delete this wallpaper photo?", "Delete photo", "This can't be undone. Your original photo stays where it was.")) return; A.S.walls = A.S.walls.filter(x => x !== f); A.S.settings.wall = "mix"; A.S.settings.photo = ""; save(); wall(); await removePhotos([f]); },
   notify: async () => { await askNotify(); A.render(); }
 };
 for (const k of ["paste", "class", "course", "own", "hack", "body", "fit-goal", "move", "task", "habit", "ask", "wish", "routine", "weight", "goal", "spend", "budget", "saving", "save-add", "owe", "day"]) DO[k] ||= (id, el) => FORMS[k](id, el.dataset.type ? { type: el.dataset.type } : undefined);
 DO.workout = (id, el) => { const { routine, date } = el.dataset, did = id && routine && A.S.workouts.find(w => w.routine === id && w.date === today()); return did ? FORMS.workout(did.id) : FORMS.workout(routine ? null : id, routine ? { routine } : date ? { date } : {}); };
+/* Opens or closes the design bar where it stands, so it can slide. */
+function design(on) {
+  A.designOpen = on; const d = $(".design"), b = $(".fold", d || document); if (!d || !b) return; d.classList.toggle("shown", on); b.setAttribute("aria-expanded", on); b.innerHTML = icon(on ? "x" : "palette"); b.dataset.tip = on ? "Close" : "Colours, wallpaper and layout"; A.html = "";
+}
 /* The little disc of card that drops out when a day is punched. */
 function chad(x, y, hue) {
   if (calm.matches) return; const c = document.createElement("i"); c.className = "chad"; c.style.cssText = `left:${x}px;top:${y}px;background:oklch(.84 .13 ${hue})`; document.body.append(c); const side = Math.random() < .5 ? -1 : 1;
@@ -291,6 +299,7 @@ document.addEventListener("click", e => {
   const el = e.target.closest("button[data-do], input[type=checkbox][data-do]"); if (el && !el.disabled) return DO[el.dataset.do]?.(el.dataset.id, el);
   if (e.target.tagName === "DIALOG") { if (e.target.id === "light") e.target.close(); if (e.target.id === "talk") closeTalk(); }
   if (sideOpen() && !e.target.closest("#side, #menu, #peek")) menu(false);
+  if (A.designOpen && !e.target.closest(".design, dialog, #toast")) design(false);
 });
 document.addEventListener("input", e => { const d = e.target.dataset; if (d.in === "q") { A.filter.q = e.target.value; A.render(); } if (d.in === "hsort") { A.filter.hackSort = e.target.value; A.render(); } });
 document.addEventListener("change", async e => {
@@ -330,17 +339,25 @@ document.addEventListener("submit", e => {
   if (k === "plan") { const p = parseTask(text), day = f.elements.day?.value || ""; clear(); change(() => { const t = find("trips", f.dataset.id); t.plan = [...(t.plan || []), { id: uid(), date: day, time: p.time, text: p.time ? p.text : text }]; }); }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if (sideOpen()) menu(false, true); else if (A.arrange && !$("dialog[open]")) DO.arrange(); } const d = $("#light"); if (d.open && e.target.tagName !== "INPUT" && ["ArrowLeft", "ArrowRight"].includes(e.key)) DO["light-go"](e.key === "ArrowLeft" ? -1 : 1);
+  if (e.key === "Escape") { if (sideOpen()) menu(false, true); else if (A.designOpen && !$("dialog[open]")) { design(false); $(".design .fold")?.focus(); } else if (A.arrange && !$("dialog[open]")) DO.arrange(); } const d = $("#light"); if (d.open && e.target.tagName !== "INPUT" && ["ArrowLeft", "ArrowRight"].includes(e.key)) DO["light-go"](e.key === "ArrowLeft" ? -1 : 1);
   if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $("dialog[open]")) return; if (e.key === "m" || e.key === "M") { e.preventDefault(); menu(!sideOpen(), true); } if (e.key === "v" || e.key === "V") { e.preventDefault(); DO.mic(); } if (e.key === "/") { e.preventDefault(); openTalk(false); $("#talk input").focus(); }
 });
 $("#dialog").addEventListener("cancel", () => asked());
-$$("dialog").forEach(d => d.addEventListener("close", () => { for (const id of ["#toast", "#tip"]) { const t = $(id); if (d.contains(t)) document.body.append(t); } if (d.id === "talk" || d.id === "dialog") stop(); if (A.late && !$("dialog[open]")) { A.late = false; A.render(); } }));
+$$("dialog").forEach(d => d.addEventListener("close", () => { for (const id of ["#toast", "#tip"]) { const t = $(id); if (d.contains(t)) document.body.append(t); } if ((d.id === "talk" || d.id === "dialog") && !d.open) stop(); if (A.late && !$("dialog[open]")) { A.late = false; A.render(); } }));
 
 /* ---------- wallpaper: a new one each time you open the app ---------- */
 const mineWalls = () => [...A.S.walls, ...A.S.trips.flatMap(t => (t.photos || []).filter(p => p.fav).map(p => p.f))].filter(photo).map(f => ({ id: "p:" + f, src: photo(f), title: "Your photo", at: "center" }));
 let shown = "", hues = { ph: 80, pa: 80, p2: 40, warm: 80 };
-function soften() { const y = A.tab === "today" ? Math.min(1, scrollY / (innerHeight * .55)) : 1; root.style.setProperty("--soft", y.toFixed(2)); }
-addEventListener("scroll", soften, { passive: true });
+/* Set on the wallpaper alone: set on the whole page, every scroll step would restyle everything on it. */
+let softness = "", moved = 0;
+function soften() { const y = (A.tab === "today" ? Math.min(1, scrollY / (innerHeight * .55)) : 1).toFixed(2); if (y !== softness) $("#wall").style.setProperty("--soft", softness = y); }
+addEventListener("scroll", () => { moved = Date.now(); soften(); }, { passive: true });
+/* The soft copy of a wallpaper is blurred once, while it's tiny, so scrolling never has to blur it again. */
+function smear(c) {
+  const layer = (w, h) => { const l = document.createElement("canvas"); l.width = w; l.height = h; return l; }, { width: w, height: h } = c; let from = c;
+  for (const [x, y] of [[1, 0], [0, 1]]) { const to = layer(w, h), g = to.getContext("2d"); let sum = 0; for (let i = 0; i <= 12; i++) { const k = i % 2 ? (i + 1) / 2 : -i / 2, v = Math.exp(-k * k / 11); sum += v; g.globalAlpha = v / sum; g.drawImage(from, k * x, k * y); } from = to; }
+  const big = layer(w * 4, h * 4), g = big.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(from, 0, 0, w * 4, h * 4); return big;
+}
 function tint(tone) { /* each hue turns the short way round the colour wheel */
   const p = palette(tone); for (const [k, v] of [["ph", p.base], ["pa", p.accent], ["p2", p.second], ["warm", p.warm]]) { hues[k] += ((v - hues[k]) % 360 + 540) % 360 - 180; root.style.setProperty("--" + k, hues[k]); } store.set("tone", tone);
 }
@@ -353,7 +370,7 @@ async function wall(next) {
   try {
     const img = await picture(w); if (shown !== mark) return; img.style.objectPosition = w.at || "center";
     const c = document.createElement("canvas"); c.width = 64; c.height = 40; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, 64, 40); img.style.filter = "brightness(.55)"; try { const px = g.getImageData(0, 0, 64, 40).data; tint(toneOf(px)); img.style.filter = `brightness(${dimming(px, 64, 40)})`; } catch { /* colours can't be read, so keep the last ones */ }
-    for (const [box, el] of [[$("#wall .pics"), img], [$("#wall .soft"), c]]) { box.append(el); el.getBoundingClientRect(); el.classList.add("on"); setTimeout(() => { while (box.children.length > 1) box.firstChild.remove(); }, 1500); }
+    for (const [box, el] of [[$("#wall .pics"), img], [$("#wall .soft"), smear(c)]]) { box.append(el); el.getBoundingClientRect(); el.classList.add("on"); setTimeout(() => { while (box.children.length > 1) box.firstChild.remove(); }, 1500); }
     $("#credit").innerHTML = w.page ? `${esc(w.title)}. Photo: <a href="${safeUrl(w.page)}" ${ext}>${esc(w.by)}, ${esc(w.licence)}</a>` : "";
     const up = store.get("deck", [])[0], n = all.find(x => x.id === up); if (n && st.wall !== "fixed") setTimeout(() => picture(n).catch(() => {}), 4000); /* so the next one is ready */
   } catch { shown = ""; }
@@ -361,12 +378,14 @@ async function wall(next) {
 
 /* ---------- live data and reminders ---------- */
 async function loadFeed() { A.feed = await api("/api/feed"); }
-/* New scores are drawn at once, or as soon as the pop-up in front closes. */
-const showScores = () => { if ($("dialog[open]")) A.late = true; else A.render(); };
+/* New scores are drawn at once, or as soon as the page stops scrolling or the pop-up in front closes. */
+let still = 0;
+const showScores = () => { clearTimeout(still); if ($("dialog[open]")) A.late = true; else if (Date.now() - moved < 250) still = setTimeout(showScores, 300); else A.render(true); };
 /* A match's own page is ahead of the list of matches, so the list takes its word for up to a minute and a half. */
 function agree() { const d = A.match, l = d && Object.values(A.live).find(m => m.event === d.id); if (l && d.at * 1000 > (A.liveAt || 0) - 9e4) Object.assign(l, { state: d.state, pause: d.pause }, d.teams.some(t => t.score) && { teams: d.teams }, d.state === "post" && { summary: d.summary }); }
+const BEFORE = 45e5; /* from 75 minutes before the start, so the toss and the playing 11s show as soon as they're known */
 async function loadLive() {
-  const now = Date.now(), on = A.feed.matches.some(m => m.sport === "cricket" && (m.india || m.top || m.cup) && +new Date(m.start) < now + 9e5 && matchEnd(m) >= ymd(addDays(new Date(), -1))); if (!on || document.hidden) return;
+  const now = Date.now(), on = A.feed.matches.some(m => m.sport === "cricket" && (m.india || m.top || m.cup) && +new Date(m.start) < now + BEFORE && matchEnd(m) >= ymd(addDays(new Date(), -1))); if (!on || document.hidden) return;
   try { const l = await api("/api/live"); A.live = Object.fromEntries(l.map(m => [m.id, m])); A.liveAt = Date.now(); agree(); if (A.tab === "today" && A.match?.id !== onShow()?.event) loadMatch(); if (["today", "cricket", "sports"].includes(A.tab) && !A.arrange) showScores(); } catch { /* keep the last score */ }
 }
 /* A league's points table, kept for ten minutes. */
@@ -375,8 +394,9 @@ async function loadTable() {
   const k = A.tab === "cricket" && !A.item && LEAGUES[A.filter.cr] ? A.filter.cr : ""; if (!k || Date.now() - (tableAt[k] || 0) < 6e5) return; tableAt[k] = Date.now();
   try { A.tables[k] = await api("/api/table/" + k); if (A.tab === "cricket" && !$("dialog[open]")) A.render(); } catch { tableAt[k] = 0; }
 }
-/* The match being looked at: the open one in Cricket, or the live one on Today's card. */
-const onShow = () => { if (A.tab === "cricket") return A.item ? findMatch(A.item) : null; const w = A.tab === "today" && !A.arrange && board(A.S).find(w => w.k === "match"), m = w && w.z !== "s" ? shownMatch(new Date()) : null; return m?.event && m.state !== "pre" ? m : null; };
+/* The match being looked at: the open one in Cricket, the one on top there when its toss is near, or the one on Today's card. */
+const tossTime = m => new Date(m.start) - Date.now() < BEFORE;
+const onShow = () => { if (A.tab === "cricket") { if (A.item) return findMatch(A.item); const m = leadMatch(new Date()); return m?.event && m.state === "pre" && tossTime(m) ? m : null; } const w = A.tab === "today" && !A.arrange && board(A.S).find(w => w.k === "match"), m = w && w.z !== "s" ? shownMatch(new Date()) : null; return m?.event && (m.state !== "pre" || tossTime(m)) ? m : null; };
 async function loadMatch() {
   const m = onShow(), id = m?.event; if (!m || document.hidden || (A.tab === "today" && m.state === "post" && A.match?.id === id)) return;
   try { const d = await api(`/api/match/${m.league}/${id}`); if (onShow()?.event === id) { A.match = d; A.matchError = ""; agree(); showScores(); } } catch { if (A.item === id && A.match?.id !== id) { A.matchError = id; A.render(); } }
@@ -407,12 +427,12 @@ async function start() {
   let day = today(), minute = nowMin(), left = 0;
   setInterval(() => { /* once a second: the clock, and anything that changes with the minute */
     const m = nowMin(); if (m === minute) return; minute = m; const c = $("#clock"); if (c) { c.textContent = `${Math.floor(m / 60) % 12 || 12}:${pad(m % 60)}`; c.nextElementSibling.textContent = m < 720 ? "am" : "pm"; }
-    if (day !== today()) { day = today(); wall(true); daily(); A.render(); } remind(); if (A.tab === "today" && !A.arrange && !$("dialog[open]")) A.render(); hunt();
+    if (day !== today()) { day = today(); wall(true); daily(); A.render(); } remind(); if (A.tab === "today" && !A.arrange && !$("dialog[open]")) showScores(); hunt();
   }, 1000);
   if (!A.feed.updated) { const t = setInterval(async () => { await loadFeed().catch(() => {}); if (A.feed.updated) { clearInterval(t); showScores(); loadLive(); } }, 3000); } /* the very first start */
   setInterval(loadLive, 30000); setInterval(() => { if (A.tab === "today" || (A.item && (!A.match || A.match.state !== "post"))) loadMatch(); }, 20000);
-  setInterval(async () => { if (!A.feed.updated || Date.now() - new Date(A.feed.updated) > 216e5) { await loadFeed().catch(() => {}); if (!$("dialog[open]")) A.render(); } }, 30000);
+  setInterval(async () => { if (!A.feed.updated || Date.now() - new Date(A.feed.updated) > 216e5) { await loadFeed().catch(() => {}); showScores(); } }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) { left = Date.now(); stopMusic(); return; } sync(); loadLive(); loadMatch(); mood(); if (Date.now() - left > 18e5) wall(true); daily(); });
-  addEventListener("resize", () => { moveLens(true); soften(); });
+  addEventListener("resize", () => { moveLens(true); soften(); fit(); });
 }
 start();

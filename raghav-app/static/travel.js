@@ -21,6 +21,25 @@ export function travelView(now) {
       ${some.length ? `<div class="panel">${sub("Someday")}<ul class="rows">${some.map(t => `<li class="k-trip"><span class="badge">${icon("trip")}</span><div class="main"><button class="name" data-do="trip-open" data-id="${esc(t.id)}">${esc(t.place)}</button>${t.note ? `<div class="dim small">${esc(t.note)}</div>` : ""}</div>${link("Set dates", "trip", t.id)}</li>`).join("")}</ul></div>` : ""}</section></div>`;
 }
 
+/* On Today. The large one has your last places as stamps, the next trip, and a line to plan one. A stamp with several favourites shows another one each day. */
+const daily = (list, key) => list.length ? list[Math.floor(dayOf(key) / 864e5) % list.length] : null;
+const todaysCover = (t, now) => { const favs = (t.photos || []).filter(p => p.fav && photo(p.f)); return favs.length ? photo(daily(favs, ymd(now)).f) : cover(t); };
+const smallStamp = (t, now, cls = "") => `<button class="stamp little${cls}" style="--tilt:${tilt(t.id)}deg" data-do="trip-open" data-id="${esc(t.id)}">${stampFace(t, todaysCover(t, now))}</button>`;
+export function travelWidget(now, z) {
+  const S = A.S, next = S.trips.filter(x => ["now", "next"].includes(tripPhase(x, now))).sort((a, b) => a.start.localeCompare(b.start))[0], n = next && daysTo(next.start, now), past = S.trips.filter(x => tripPhase(x, now) === "past").sort((a, b) => b.start.localeCompare(a.start));
+  const go = n > 0 ? `${count(n, "day")} to go` : "You're there now", pass = next && `<button class="boarding" data-do="trip-open" data-id="${esc(next.id)}"><b>${esc(next.place)}</b><small>${go}</small>`;
+  if (z !== "l") {
+    if (next) return ["", `${pass}${z === "m" ? `<small>${span(next.start, next.end)}</small>` : ""}</button>`];
+    if (past.length) return ["", smallStamp(daily(past, ymd(now)), now)];
+    return ["", `<div class="bare"><p>Where to next?</p><button class="btn small" data-do="trip">Plan a trip</button></div>`];
+  }
+  const left = next ? (next.pack || []).filter(p => !p.done).length : 0, last = past[0], pics = past.reduce((a, t) => a + (t.photos || []).filter(p => photo(p.f)).length, 0);
+  const words = next ? `${pass}<small>${span(next.start, next.end)}</small><small>${esc([(next.plan || []).length ? count(next.plan.length, "plan") : "No plans yet", left ? `${count(left, "thing")} to pack` : ""].filter(Boolean).join(", "))}</small></button>`
+    : last ? `<div class="been"><b>${count(past.length, "place")} so far</b><small>${pics ? `${count(pics, "photo")} from your trips` : `Add photos from ${esc(last.place)} and they go on its stamp.`}</small><button class="btn small" data-do="trip-open" data-id="${esc(last.id)}">${icon("camera")}${pics ? "Open" : "Add photos"}${pics ? ` ${esc(last.place)}` : ""}</button></div>`
+      : `<div class="been"><b>Where have you been?</b><small>Every place you add becomes a postage stamp here.</small><button class="btn small" data-do="trip-past">Add a place</button></div>`;
+  return [link("All trips", "trip-back"), `<div class="trip-large"><div class="fan${past.length ? "" : " none"}">${past.slice(0, 3).reverse().map((t, i, a) => smallStamp(t, now, i < a.length - 1 ? " under" : "")).join("")}</div>${words}</div>${addForm("trip", "Manali from 5 Jan to 9 Jan", "Plan a trip", icon("plus") + '<span class="sr">Plan it</span>')}`];
+}
+
 function tripPage(t, now) {
   const ph = tripPhase(t, now), pics = (t.photos || []).filter(p => photo(p.f)), pack = t.pack || [], n = t.start ? daysTo(t.start, now) : 0, plans = [...(t.plan || [])].sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || (a.time || "99").localeCompare(b.time || "99"));
   const spent = t.start ? A.S.spend.filter(x => x.dir === "out" && x.date >= t.start && x.date <= (t.end || t.start)).reduce((a, x) => a + x.amt, 0) : 0, len = t.start ? daysTo(t.end || t.start, dayOf(t.start)) + 1 : 0, days = Array.from({ length: Math.min(len, 31) }, (_, i) => ymd(addDays(dayOf(t.start), i)));

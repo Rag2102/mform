@@ -294,15 +294,16 @@ export function learn(S, now = new Date()) {
 
 /* ---------- where to watch cricket in India ---------- */
 export const APPS = { hotstar: ["JioHotstar", "https://www.hotstar.com/in/sports/cricket"], sony: ["Sony LIV", "https://www.sonyliv.com/sports"], fancode: ["FanCode", "https://www.fancode.com/cricket"] };
-/* Checked on 25 December 2026, the three leagues included. Rights belong to whoever hosts the match, so the host country decides. */
-const HOSTS = { India: ["hotstar", "Star Sports", 1], "South Africa": ["hotstar", "Star Sports", 1], Australia: ["fancode", "Eurosport", 1], England: ["sony", "Sony Sports", 1], "New Zealand": ["sony", "Sony Sports", 1], "West Indies": ["fancode", "", 1], Ireland: ["fancode", "", 1], Zimbabwe: ["fancode", "", 0], Afghanistan: ["fancode", "", 0], "Sri Lanka": ["", "", 0], Bangladesh: ["", "", 0], Pakistan: ["", "", 0] };
+/* Every series on the list was checked on 26 December 2026. The host country decides, except that JioHotstar also has India's own tours of South Africa. */
+const HOSTS = { India: ["hotstar", "Star Sports", 1], "South Africa": ["fancode", "", 1], Australia: ["fancode", "Eurosport", 1], England: ["sony", "Sony Sports", 1], "New Zealand": ["sony", "Sony Sports", 1], "West Indies": ["fancode", "", 1], Ireland: ["fancode", "", 1], Zimbabwe: ["fancode", "", 0], Afghanistan: ["fancode", "", 0], "Sri Lanka": ["", "", 0], Bangladesh: ["", "", 0], Pakistan: ["", "", 0] };
 export function watchIn(m) {
   const s = m.series || "", make = (app, tv, sure, more = "") => ({ app: app ? APPS[app][0] : "", url: app ? APPS[app][1] : "", tv, sure: !!sure, more });
   if (/Asia Cup/i.test(s)) return make("sony", "Sony Sports", 1);
   if (/Indian Premier League|Women's Premier League/i.test(s)) return make("hotstar", "Star Sports", 1);
   if (/^SA20/i.test(s)) return make("hotstar", "Star Sports", 1);
-  if (/Big Bash/i.test(s)) return /chennai|india/i.test(m.venue || "") ? make("hotstar", "Star Sports", 1) : make("fancode", "Eurosport", 1);
+  if (/Big Bash/i.test(s)) return /chennai|india/i.test(m.venue || "") ? make("hotstar", "Star Sports", 1) : make("fancode", "Eurosport", 1, /\bfinal\b/i.test(m.detail || "") && !/semi|qualifier|eliminator/i.test(m.detail) ? "The final is on JioHotstar and Star Sports too." : "");
   if (/^ICC |World Cup|Champions Trophy/i.test(s)) return /qualif|league 2|play-off/i.test(s) ? make("", "", 0) : make("hotstar", "Star Sports", 1);
+  if (/^India(?: Women)? tour of South Africa/i.test(s)) return make("hotstar", "Star Sports", 1);
   const host = (/ tour (?:of|to) (?:the )?([A-Z][A-Za-z ]+?)(?: \d{4}|$)/.exec(s) || [])[1], h = HOSTS[(host || "").replace(/ Women$/, "")];
   if (!h) return make("", "", 0);
   return make(h[0], h[1], h[2], host === "India" ? "India's home matches are also free on DD Sports with DD Free Dish." : "");

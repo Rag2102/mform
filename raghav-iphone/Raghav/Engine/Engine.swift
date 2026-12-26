@@ -46,8 +46,7 @@ final class Engine {
         default: break
         }
         if let m = Self.match.parts(path) {
-            let age = { (d: Data) -> Double in let j = try? J(data: d), s = j?["state"].str; return j?["pause"].yes == true ? 45 : s == "in" ? 12 : s == "post" ? 600 : 120 }
-            do { return Reply(body: try await memory.get("match/" + m[1], for: age) { JSONText.data(try await Cricket.load(m[0], m[1])) }) } catch { return no(502, "The scorecard couldn't be loaded. Try again in a moment.") }
+            do { return Reply(body: try await memory.get("match/" + m[1], for: { (try? J(data: $0)).map(Cricket.keep) ?? 0 }) { JSONText.data(try await Cricket.load(m[0], m[1])) }) } catch { return no(502, "The scorecard couldn't be loaded. Try again in a moment.") }
         }
         if path.hasPrefix("/api/table/"), let cup = Feeds.cups.first(where: { path == "/api/table/" + $0.key }) {
             do { return Reply(body: try await memory.get("table/" + cup.key, for: { _ in 600 }) { JSONText.data(try await Cricket.table(cup.number)) }) } catch { return no(502, "The points table couldn't be loaded.") }

@@ -6,11 +6,12 @@
   /* Speech in. Each finished sentence is one result, the way browsers report them. */
   class Listening {
     lang = "en-IN"; continuous = true; interimResults = true; maxAlternatives = 1; done = [];
-    start() { if (ear && ear !== this) ear = null; ear = this; this.done = []; send("listen").catch(() => this.onerror?.({ error: "audio-capture" })); }
+    start() { if (ear && ear !== this) ear = null; ear = this; this.done = []; send("listen", { names: this.names || [] }).catch(() => this.onerror?.({ error: "audio-capture" })); }
     stop() { if (ear === this) send("unlisten"); }
     abort() { if (ear === this) { ear = null; send("hush"); } }
     hear(kind, text) {
-      if (kind === "start") return this.onstart?.();
+      if (kind === "start") return this.onstart?.({ mic: text });
+      if (kind === "level") return this.onlevel?.(+text);
       if (kind === "error") { ear = null; this.onerror?.({ error: text }); return this.onend?.(); }
       if (kind === "end") { ear = null; return this.onend?.(); }
       const one = Object.assign([{ transcript: text, confidence: 1 }], { isFinal: kind === "final" }), at = this.done.length;

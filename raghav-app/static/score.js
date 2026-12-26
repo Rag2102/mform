@@ -2,16 +2,18 @@
 import { ymd, addDays, daysTo, esc, clock, gap, when, nice, pad, matchEnd, matchList, follows } from "./lib.js";
 import { A, icon, go } from "./ui.js";
 import { shirt } from "./kit.js";
-import { isLive, watchBox } from "./cricket.js";
+import { isLive, watchBox, tossLine, nextUp } from "./cricket.js";
 
 const fresh = m => ({ ...m, ...(A.live[m.id] || {}) });
 const fav = m => m.india || (m.teams || []).some(t => A.S.settings.teams.includes(t.name));
 const rank = m => (fav(m) ? 0 : m.cup ? 2 : 1);
 
+const shut = m => /stumps/i.test(m.pause || ""); /* done for the day, so a match being played now goes first */
+
 /* What the card can show, best first. A night match that runs past midnight stays until it ends. */
 export function todaysMatches(now) {
   const key = ymd(now), eve = ymd(addDays(now, -1)), late = A.feed.matches.filter(m => m.start.slice(0, 10) === eve && matchEnd(m) === eve && A.live[m.id]?.state === "in" && follows(A.S, m)), all = [...late, ...matchList(A.S, A.feed, now)].map(fresh);
-  const live = all.filter(isLive).sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start)), pre = all.filter(m => m.state !== "in" && m.state !== "post" && matchEnd(m) >= key), soon = pre.filter(m => m.start.slice(0, 10) <= key), done = all.filter(m => m.state === "post").reverse(), near = soon.filter(m => new Date(m.start) - now < 108e5), list = [...live, ...near, ...done, ...soon.filter(m => !near.includes(m))]; /* a result leads until the next match is three hours away */
+  const live = all.filter(isLive).sort((a, b) => shut(a) - shut(b) || rank(a) - rank(b) || a.start.localeCompare(b.start)), pre = all.filter(m => m.state !== "in" && m.state !== "post" && matchEnd(m) >= key), soon = pre.filter(m => m.start.slice(0, 10) <= key), done = all.filter(m => m.state === "post").reverse(), near = soon.filter(m => new Date(m.start) - now < 108e5), list = [...live, ...near, ...done, ...soon.filter(m => !near.includes(m))]; /* a result leads until the next match is three hours away */
   return (list.length ? list : pre.slice(0, 1)).slice(0, 5);
 }
 export const shownMatch = (now, list = todaysMatches(now)) => list.find(m => m.id === A.pick) || list[0];
@@ -64,8 +66,8 @@ function stars(f, each) {
 /* Batters and bowler as a small table, for the large size. */
 function table(f) {
   const n = f.d?.now, i = f.last; if (!n || !i || i.n !== n.p) return "";
-  const bat = i.bat.filter(b => b.in).slice(0, 2), bowl = i.bowl.find(b => b.name === n.bowl), fell = f.d.wickets?.find(w => w.p === n.p);
-  return `<table class="at-crease"><thead><tr><th scope="col">Batting</th><th scope="col">Runs</th><th scope="col">Balls</th><th scope="col">4s</th><th scope="col">6s</th></tr></thead><tbody>${bat.map(b => `<tr><th scope="row">${esc(b.name)}</th><td><b>${b.r}</b></td><td>${b.b}</td><td>${b.f}</td><td>${b.s}</td></tr>`).join("")}</tbody>${bowl ? `<tfoot><tr><th scope="row">${esc(bowl.name)}</th><td colspan="4"><b>${bowl.w}/${bowl.r}</b> in ${esc(bowl.o)} overs</td></tr></tfoot>` : ""}</table>${fell ? `<p class="small sc-fell">Last wicket: ${esc(fell.how.replace(/ \([^)]*\).*$/, ""))}, at ${fell.total}/${fell.wkts}</p>` : ""}`;
+  const bat = i.bat.filter(b => b.in).slice(0, 2), bowl = i.bowl.find(b => b.name === n.bowl), fell = f.d.wickets?.find(w => w.p === n.p && (!f.last || w.wkts >= f.last.wkts)), next = nextUp(f.d)?.first[0];
+  return `<table class="at-crease"><thead><tr><th scope="col">Batting</th><th scope="col">Runs</th><th scope="col">Balls</th><th scope="col">4s</th><th scope="col">6s</th></tr></thead><tbody>${bat.map(b => `<tr><th scope="row">${esc(b.name)}</th><td><b>${b.r}</b></td><td>${b.b}</td><td>${b.f}</td><td>${b.s}</td></tr>`).join("")}</tbody>${bowl ? `<tfoot><tr><th scope="row">${esc(bowl.name)}</th><td colspan="4"><b>${bowl.w}/${bowl.r}</b> in ${esc(bowl.o)} overs</td></tr></tfoot>` : ""}</table>${next || fell ? `<p class="small sc-fell">${next ? `<span><b>Next to bat:</b> ${esc(next)}</span>` : ""}${fell ? `<span>Last wicket: ${esc(fell.how.replace(/ \([^)]*\).*$/, ""))}, at ${fell.total}/${fell.wkts}</span>` : ""}</p>` : ""}`;
 }
 
 const label = m => (m.teams || []).length > 1 ? m.teams.map(t => t.abbr || t.name).join(" v ") : m.title;
@@ -76,8 +78,8 @@ const stamp = at => { const d = new Date(at); return at ? `Updated ${clock(`${pa
 export function scoreCard(now, z, list = todaysMatches(now)) {
   const m = shownMatch(now, list), f = facts(m), live = f.state === "in", post = f.state === "post", [a, b] = f.teams, pick = z === "s" ? "" : picker(list, m), open = m.event ? `data-do="match" data-id="${esc(m.event)}"` : `data-tab="sports"`, name = live ? "Live match" : post ? "Result" : "Next match";
   if ((!live && !post) || f.teams.length < 2) {
-    const n = daysTo(m.start, now), until = Math.round((new Date(m.start) - now) / 6e4), at = m.weekend ? "" : clock(m.start.slice(11, 16)), close = until > 0 && until < 1440, place = (m.venue || "").split(",").pop().trim();
-    return [pick, `<button class="tie-in" ${open}>${f.teams.length > 1 ? `<span class="pair-up">${shirt(a)}${z === "s" ? "" : `<span class="vs"><b>${close ? gap(until) : n > 0 ? when(n).replace("In ", "") : m.weekend ? "Today" : "Starting"}</b><small>${close || n > 1 ? "to go" : at}</small></span>`}${shirt(b)}</span>` : ""}<span class="who">${esc(m.title)}<small>${[`${n > 1 ? nice(m.start) : when(n)}${at ? `, ${at}` : ""}`, z === "s" ? "" : place].filter(Boolean).map(esc).join(". ")}</small></span></button>`, name];
+    const n = daysTo(m.start, now), until = Math.round((new Date(m.start) - now) / 6e4), at = m.weekend ? "" : clock(m.start.slice(11, 16)), close = until > 0 && until < 1440, place = (m.venue || "").split(",").pop().trim(), toss = z === "s" ? "" : tossLine(m, f.d);
+    return [pick, `<button class="tie-in" ${open}>${f.teams.length > 1 ? `<span class="pair-up">${shirt(a)}${z === "s" ? "" : `<span class="vs"><b>${close ? gap(until) : n > 0 ? when(n).replace("In ", "") : m.weekend ? "Today" : "Starting"}</b><small>${close || n > 1 ? "to go" : at}</small></span>`}${shirt(b)}</span>` : ""}<span class="who">${esc(m.title)}${toss && z === "m" ? "" : `<small>${[`${n > 1 ? nice(m.start) : when(n)}${at ? `, ${at}` : ""}`, z === "s" ? "" : place].filter(Boolean).map(esc).join(". ")}</small>`}${toss ? `<small class="toss">${icon("coin")}${esc(toss)}</small>` : ""}</span></button>`, name];
   }
   const say = story(m, f), stopped = live && f.pause, line = `<span class="sc-say${stopped ? " stopped" : ""}">${stopped ? icon("pause") : ""}<span>${esc(say)}</span></span>`, mid = `<span class="sc-mid">${esc(f.d?.day || (matchEnd(m) > m.start.slice(0, 10) ? "Test" : "v"))}</span>`;
   if (z === "s") return [live ? `<span class="on-air" role="img" aria-label="Live"></span>` : "", `<button class="score small-score" ${open}>${side(a, f, m, z)}${side(b, f, m, z)}${line}</button>`, live ? "Live" : name];

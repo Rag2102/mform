@@ -1,5 +1,7 @@
-/* Lucide 1.96.0, ISC licence. See LICENSE.txt. The cricket icon was drawn for this app. */
+/* Lucide 1.96.0, ISC licence. See LICENSE.txt. The cricket and coin icons were drawn for this app. */
 export const ICONS = {
+ "coin": "<ellipse cx=\"12\" cy=\"10.5\" rx=\"9\" ry=\"5.5\" /> <path d=\"M3 10.5v3C3 16.5 7 19 12 19s9-2.5 9-5.5v-3\" /> <path d=\"M9 10.5h6\" />",
+ "down": "<path d=\"m6 9 6 6 6-6\" />",
  "today": "<circle cx=\"12\" cy=\"12\" r=\"4\" /> <path d=\"M12 2v2\" /> <path d=\"M12 20v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"m17.66 17.66 1.41 1.41\" /> <path d=\"M2 12h2\" /> <path d=\"M20 12h2\" /> <path d=\"m6.34 17.66-1.41 1.41\" /> <path d=\"m19.07 4.93-1.41 1.41\" />",
  "calendar": "<path d=\"M8 2v3\" /> <path d=\"M16 2v3\" /> <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M8 13h.01\" /> <path d=\"M12 13h.01\" /> <path d=\"M16 13h.01\" /> <path d=\"M8 17h.01\" /> <path d=\"M12 17h.01\" /> <path d=\"M16 17h.01\" />",
  "tasks": "<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />",

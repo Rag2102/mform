@@ -4,23 +4,45 @@ import Speech
 /// Listens through the microphone and passes on each sentence as soon as it's finished.
 /// Speech is turned into text on the device whenever it can do that for Indian English. The iPhone app and the Mac app share this.
 @MainActor final class Listener {
-    /// Called with "start", "part", "final", "error" or "end", and the words.
+    /// Called with "part" or "final" and the words, "start" and the microphone's name, "level" and how loud it is from 0 to 1, "error" or "end".
     var tell: (String, String) -> Void = { _, _ in }
     private let engine = AVAudioEngine(), maker = SFSpeechRecognizer(locale: Locale(identifier: "en-IN"))
     private let feed = Feed()
     private var task: SFSpeechRecognitionTask?, phrases = Phrases(), clock: Timer?, round = 0, session = 0, on = false, ending = false, quick = 0, began = Date()
-    private var watchers = [NSObjectProtocol]()
+    private var watchers = [NSObjectProtocol](), names = [String]()
     private static let hints = ["hackathon", "Devfolio", "Unstop", "class test", "rupees", "chai", "metro", "auto", "assignment", "IPL", "BBL", "WPL", "SA20", "India match", "push ups", "planks", "bucket list", "habit"]
 
     /// The sound goes to whichever request is current. The microphone runs on its own thread, so this is guarded.
     private final class Feed: @unchecked Sendable {
         private let lock = NSLock(); private var request: SFSpeechAudioBufferRecognitionRequest?
         func set(_ r: SFSpeechAudioBufferRecognitionRequest?) { lock.withLock { request?.endAudio(); request = r } }
-        func add(_ b: AVAudioPCMBuffer) { lock.withLock { request?.append(b) } }
+        private var said = Date.distantPast, loud: Float = 0
+        /// Passes the sound on, and says how loud it was about ten times a second.
+        func add(_ b: AVAudioPCMBuffer, _ tell: (Float) -> Void) {
+            let v = Listener.loudness(b), due: Float? = lock.withLock {
+                request?.append(b); loud = max(loud, v); let t = Date(); guard t.timeIntervalSince(said) > 0.09 else { return nil }
+                said = t; defer { loud = 0 }; return loud
+            }
+            if let due { tell(due) }
+        }
+    }
+    /// 0 for no sound at all, 0.01 for a quiet room, and up to 1 for a loud voice.
+    nonisolated static func loudness(_ b: AVAudioPCMBuffer) -> Float {
+        guard let all = b.floatChannelData, b.frameLength > 0 else { return 0 }; var most: Float = 0
+        for c in 0..<Int(b.format.channelCount) { var sum: Float = 0; let step = b.stride; for i in 0..<Int(b.frameLength) { let x = all[c][i * step]; sum += x * x }; most = max(most, (sum / Float(b.frameLength)).squareRoot()) }
+        return most < 0.00002 ? 0 : min(1, max(0.01, (20 * log10(most) + 52) / 36))
+    }
+    /// What the microphone in use is called.
+    private static var micName: String {
+        #if os(iOS)
+        AVAudioSession.sharedInstance().currentRoute.inputs.first?.portName ?? ""
+        #else
+        AVCaptureDevice.default(for: .audio)?.localizedName ?? ""
+        #endif
     }
 
-    func start() async {
-        drop(); session += 1; let mine = session
+    func start(_ names: [String] = []) async {
+        drop(); self.names = names; session += 1; let mine = session
         guard await withCheckedContinuation({ c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) } }), await Self.mayRecord() else { if mine == session { tell("error", "not-allowed") }; return }
         guard mine == session else { return }
         guard let maker else { return tell("error", "language-not-supported") }
@@ -31,7 +53,7 @@ import Speech
             try s.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP]); try s.setActive(true, options: .notifyOthersOnDeactivation)
             #endif
             let mic = engine.inputNode, format = mic.outputFormat(forBus: 0); guard format.sampleRate > 0, format.channelCount > 0 else { throw CancellationError() }
-            Self.connect(mic, format, feed)
+            connect(mic, format)
             on = true; ending = false; quick = 0; next(maker); engine.prepare(); try engine.start()
         } catch { drop(); return tell("error", "audio-capture") }
         clock = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in Task { @MainActor in self?.check() } }
@@ -42,15 +64,16 @@ import Speech
         let breaks = [Notification.Name.AVAudioEngineConfigurationChange]
         #endif
         for n in breaks { watchers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.changed() } }) }
-        tell("start", "")
+        tell("start", Self.micName)
     }
     private static func mayRecord() async -> Bool { await withCheckedContinuation { c in AVAudioApplication.requestRecordPermission { c.resume(returning: $0) } } }
     /// Outside the main actor on purpose: the microphone calls this on its own thread.
-    private nonisolated static func connect(_ mic: AVAudioInputNode, _ format: AVAudioFormat, _ feed: Feed) { mic.removeTap(onBus: 0); mic.installTap(onBus: 0, bufferSize: 2048, format: format) { b, _ in feed.add(b) } }
+    private nonisolated static func connect(_ mic: AVAudioInputNode, _ format: AVAudioFormat, _ feed: Feed, _ loud: @escaping @Sendable (Float) -> Void) { mic.removeTap(onBus: 0); mic.installTap(onBus: 0, bufferSize: 2048, format: format) { b, _ in feed.add(b, loud) } }
+    private func connect(_ mic: AVAudioInputNode, _ format: AVAudioFormat) { Self.connect(mic, format, feed) { [weak self] v in Task { @MainActor in if let self, self.on, !self.ending { self.tell("level", String(format: "%.2f", v)) } } } }
 
     /// Starts a fresh sentence. The microphone stays on, so nothing said in between is lost.
     private func next(_ maker: SFSpeechRecognizer) {
-        round += 1; let mine = round, r = SFSpeechAudioBufferRecognitionRequest(); r.shouldReportPartialResults = true; r.taskHint = .dictation; r.addsPunctuation = false; r.contextualStrings = Self.hints
+        round += 1; let mine = round, r = SFSpeechAudioBufferRecognitionRequest(); r.shouldReportPartialResults = true; r.taskHint = .dictation; r.addsPunctuation = false; r.contextualStrings = Self.hints + names
         r.requiresOnDeviceRecognition = maker.supportsOnDeviceRecognition
         task?.cancel(); feed.set(r); began = Date()
         task = maker.recognitionTask(with: r) { [weak self] result, error in
@@ -80,7 +103,7 @@ import Speech
     private func changed() {
         #if os(macOS)
         let mic = engine.inputNode, format = mic.outputFormat(forBus: 0)
-        if on, !ending, format.sampleRate > 0, format.channelCount > 0 { engine.stop(); Self.connect(mic, format, feed); engine.prepare(); if (try? engine.start()) != nil { return } }
+        if on, !ending, format.sampleRate > 0, format.channelCount > 0 { engine.stop(); connect(mic, format); engine.prepare(); if (try? engine.start()) != nil { return } }
         #endif
         close()
     }

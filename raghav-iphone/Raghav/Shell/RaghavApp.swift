@@ -81,7 +81,7 @@ final class Home: UIViewController, WKScriptMessageHandlerWithReply, WKNavigatio
         switch j["do"].str {
         case "ready": ready = true; UIView.animate(withDuration: 0.35) { self.web?.alpha = 1 }
         case "look": light = j["light"].yes; let c = Self.colour(j["back"]) ?? Self.dark; web?.underPageBackgroundColor = c; view.backgroundColor = c; UIView.animate(withDuration: 0.3) { self.setNeedsStatusBarAppearanceUpdate() }
-        case "listen": speaker.quiet(); await listener.start()
+        case "listen": speaker.quiet(); await listener.start(j["names"].list.prefix(80).map(\.str))
         case "unlisten": listener.stop()
         case "hush": listener.drop()
         case "speak": speaker.say(j["text"].str, j["id"].int)

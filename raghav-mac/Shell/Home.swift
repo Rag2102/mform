@@ -77,7 +77,7 @@ import WebKit
         switch j["do"].str {
         case "ready": ready = true; full(); appear()
         case "look": let back = Self.colour(j["back"]) ?? Self.dark; web?.underPageBackgroundColor = back; window.backgroundColor = back; window.appearance = NSAppearance(named: j["light"].yes ? .aqua : .darkAqua)
-        case "listen": speaker.quiet(); await listener.start()
+        case "listen": speaker.quiet(); await listener.start(j["names"].list.prefix(80).map(\.str))
         case "unlisten": listener.stop()
         case "hush": listener.drop()
         case "speak": speaker.say(j["text"].str, j["id"].int)

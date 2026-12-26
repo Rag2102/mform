@@ -33,7 +33,7 @@ export async function hunt() {
   };
   navigator.locks ? await navigator.locks.request("raghav-photos", { ifAvailable: true }, work) : await work(true);
 }
-const redraw = () => { if (["bucket", "today"].includes(A.tab) && !$("dialog[open]") && !A.arrange) A.render(); };
+const redraw = () => { if (A.tab === "bucket" && !$("dialog[open]") && !A.arrange) A.render(); };
 /* A photo file that has gone missing is looked for again. */
 document.addEventListener("error", async e => {
   const f = e.target.matches?.(".develop img, .wish-open > img") && e.target.getAttribute("src").split("/").pop(), b = f && A.S.bucket.find(b => b.pic?.f === f); if (!b) return;

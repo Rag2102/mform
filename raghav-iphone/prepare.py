@@ -44,7 +44,7 @@ CHANGES = {
         ("Speech isn't allowed in this browser. Type instead, or open the app in Chrome or Safari.", "Dictation is off. Turn it on in Settings, under General and Keyboard, or type instead."),
         ("Speech isn't available in this window. Type instead, or open the app in Chrome or Safari.", "Speech isn't available right now. Try again in a moment, or type instead."),
         ("This browser doesn't know Indian English. Type instead.", "This iPhone can't listen in Indian English yet. Type instead."),
-        ("fail: m => { heard(m); $(\"#talk input\")?.focus(); }", "fail: m => { heard(m); if (/Settings/.test(m)) $(\"#reply\").innerHTML = `<button class=\"link\" data-do=\"phone-settings\" data-what=\"app\">Open Settings</button>`; else $(\"#talk input\")?.focus(); }"),
+        ("fail: m => { heard(m); mode(\"trouble\"); $(\"#talk input\")?.focus(); }", "fail: m => { heard(m); mode(\"trouble\"); if (/Settings/.test(m)) $(\"#reply\").innerHTML = `<button class=\"link\" data-do=\"phone-settings\" data-what=\"app\">Open Settings</button>`; else $(\"#talk input\")?.focus(); }"),
         ("This browser can't listen. Type instead, or open the app in Chrome or Safari.", "This iPhone can't listen right now. Type instead."),
     ],
     "band.js": [

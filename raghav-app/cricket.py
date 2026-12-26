@@ -5,10 +5,14 @@ to it. Nothing is stored; each answer is kept in memory for a few seconds.
 """
 import json, re, threading, time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from refresh import get, iso, pause, text
 
 BASE = "https://site.web.api.espn.com/apis/site/v2/sports/cricket/%s/%s?event=%s&region=in&lang=en"
 SPIN = re.compile(r"break|orthodox|googly|wrist|spin|chinaman", re.I)
+TOSS = re.compile(r"(.+?) ?, elected to (bat|field)\b")
+# The Big Bash names twelve: one of them only bats and one only fields.
+ONLY = re.compile(r"(.+?): \(Designated batter - (.+?)\), \(Designated fielder - (.+?)\)$")
 cache, locks, guard = {}, {}, threading.Lock()
 
 
@@ -43,7 +47,35 @@ def ball(i):
             "total": num(inn.get("runs"), int), "wkts": num(inn.get("wickets"), int), "target": num(inn.get("target"), int), "left": num(inn.get("remainingBalls"), int), "limit": num(inn.get("ballLimit"), int)}
 
 
-def innings_list(s, balls):
+def toss_of(s):
+    """Who won the toss and what they chose, once it has been made."""
+    m = TOSS.match(next((text(n.get("text"), 120) for n in s.get("notes") or [] if n.get("type") == "toss"), ""))
+    return {"team": m.group(1), "chose": m.group(2)} if m else None
+
+
+def elevens(s):
+    """The players named for this match, in the order they are listed to bat."""
+    only, out = {}, []
+    for n in s.get("notes") or []:
+        m = ONLY.match(text(n.get("text"), 200))
+        if m:
+            only[m.group(1)] = (m.group(2), m.group(3))
+    for r in s.get("rosters") or []:
+        team, names = r["team"].get("displayName", ""), []
+        bats, fields = only.get(team, ("", ""))
+        for p in r.get("roster") or []:
+            a = p.get("athlete") or {}
+            name = a.get("displayName", "")
+            style = lambda k: next((x.get("description", "") for x in a.get("style") or [] if x.get("type") == k), "")
+            names.append({"name": name, "c": bool(p.get("captain")), "k": (p.get("position") or {}).get("name") == "Wicketkeeper", "role": text((a.get("position") or {}).get("name"), 40), "bats": text(style("batting"), 40), "bowls": text(style("bowling"), 40),
+                          "only": "bat" if name and name == bats else "field" if name and name == fields else "", "off": bool(p.get("subbedOut")), "on": bool(p.get("subbedIn"))})
+        if names:
+            out.append({"team": team, "abbr": r["team"].get("abbreviation", ""), "names": names})
+    return out
+
+
+def innings_list(s, named=()):
+    cannot = {(q["team"], p["name"]) for q in named for p in q["names"] if p["only"] == "field" or p["off"]}
     comp = s["header"]["competitions"][0]
     teams = {c["team"]["displayName"]: c for c in comp["competitors"]}
     out = []
@@ -52,7 +84,7 @@ def innings_list(s, balls):
             if not l.get("isBatting"):
                 continue
             out.append({"n": l["period"], "team": c["team"]["displayName"], "abbr": c["team"].get("abbreviation", ""), "runs": num(l.get("runs"), int), "wkts": num(l.get("wickets"), int),
-                        "overs": l.get("overs") or 0, "end": l.get("description") or "", "target": num(l.get("target"), int), "bat": [], "bowl": []})
+                        "overs": l.get("overs") or 0, "end": l.get("description") or "", "target": num(l.get("target"), int), "bat": [], "bowl": [], "yet": []})
     for r in s.get("rosters") or []:
         side = r["team"].get("displayName")
         for p in r.get("roster") or []:
@@ -67,6 +99,8 @@ def innings_list(s, balls):
                         how = (((part.get("statistics") or {}).get("batting") or {}).get("outDetails") or {}).get("shortText")
                         inn["bat"].append({"name": a.get("displayName", ""), "c": bool(p.get("captain")), "pos": num(st.get("battingPosition"), int) or 99, "r": num(st.get("runs"), int), "b": num(st.get("ballsFaced"), int), "f": num(st.get("fours"), int), "s": num(st.get("sixes"), int),
                                            "how": text(how, 90) or ("not out" if st.get("outs", "0") == "0" else "out"), "in": st.get("outs", "0") == "0"})
+                    elif inn["team"] == side and st.get("batted") == "0" and (side, a.get("displayName", "")) not in cannot:
+                        inn["yet"].append((num(st.get("battingPosition"), int) or 99, a.get("displayName", "")))
                     elif inn["team"] != side and st.get("bowled") == "1":
                         inn["bowl"].append({"name": a.get("displayName", ""), "o": st.get("overs", ""), "m": num(st.get("maidens"), int), "r": num(st.get("conceded"), int), "w": num(st.get("wickets"), int), "e": st.get("economyRate", ""), "d": num(st.get("dots"), int)})
     # The feed sometimes gives a summary card before the player lines are filled in.
@@ -84,6 +118,7 @@ def innings_list(s, balls):
     for inn in out:
         inn["bat"].sort(key=lambda x: x["pos"])
         inn["bowl"].sort(key=lambda x: (-x["w"], x["r"]))
+        inn["yet"] = [name for _, name in sorted(inn["yet"], key=lambda x: x[0])]
     return sorted(out, key=lambda x: x["n"])
 
 
@@ -201,7 +236,8 @@ def load(series, event):
         items, whole = deliveries(series, event)
     items.sort(key=lambda i: (i.get("period") or 0, i.get("sequence") or 0))
     balls = [ball(i) for i in items]
-    inn = innings_list(s, balls)
+    named = elevens(s)
+    inn = innings_list(s, named)
     limit = max([b["limit"] for b in balls] or [0])
     info, last = s.get("gameInfo") or {}, balls[-1] if balls else None
     note = lambda t: next((text(n["text"], 160) for n in s.get("notes") or [] if n.get("type") == t), "")
@@ -211,21 +247,30 @@ def load(series, event):
             "summary": text(status.get("longSummary") or status.get("summary"), 200), "pause": pause(status), "day": text(status.get("session"), 20), "limit": limit, "chase": chase,
             "batting": next((c["team"]["displayName"] for c in comp["competitors"] if state == "in" and str(c["team"].get("id")) == str(status.get("battingTeamId"))), ""), "start": iso(comp.get("date")), "venue": (info.get("venue") or {}).get("fullName", ""), "country": ((info.get("venue") or {}).get("address") or {}).get("country") or "",
             "series": note("seriesnote"), "teams": [{"name": c["team"]["displayName"], "abbr": c["team"].get("abbreviation", ""), "score": text(c.get("score"), 60), "home": c.get("homeAway") == "home", "won": str(c.get("winner")).lower() == "true"} for c in comp["competitors"]],
-            "innings": inn, "tactics": tactics(s, inn, balls, state, limit, whole),
+            "toss": toss_of(s), "elevens": named, "innings": inn, "tactics": tactics(s, inn, balls, state, limit, whole),
             "now": {k: last[k] for k in ("bat", "batR", "batB", "other", "otherR", "otherB", "bowl", "fig", "over", "p")} if last and state == "in" else None,
             "balls": [{k: b[k] for k in ("p", "over", "short", "text", "runs", "out", "how", "kind")} for b in balls[-36:]][::-1],
             "wickets": [{k: b[k] for k in ("p", "over", "how", "total", "wkts")} for b in balls if b["out"]][-10:][::-1],
-            "squads": [{"team": q["team"].get("displayName", ""), "names": [p.get("displayName", "") + (" (captain)" if p.get("captain") else "") for p in q.get("athletes") or []][:20]} for q in (s.get("squads") or [])],
+            "squads": [{"team": q["team"].get("displayName", ""), "names": [p.get("displayName", "") + (" (captain)" if p.get("captain") else "") for p in q.get("athletes") or []][:30]} for q in (s.get("squads") or [])],
             "url": next((l["href"] for l in s["header"].get("links") or [] if "summary" in (l.get("rel") or []) and str(l.get("href", "")).startswith("https://")), "https://www.espncricinfo.com/live-cricket-score"), "at": time.time()}
 
 
+def keep_for(m):
+    """How many seconds an answer stays good: 12 in play, 45 when play has stopped or the toss is near, and longer otherwise."""
+    if m["state"] == "in":
+        return 45 if m["pause"] else 12
+    if m["state"] == "post":
+        return 600
+    return 45 if m["start"] and datetime.fromisoformat(m["start"]).timestamp() - time.time() < 4500 else 120
+
+
 def match(series, event):
-    """A match, fetched at most every 12 seconds in play, 45 seconds when play has stopped, and every 10 minutes otherwise."""
+    """A match, fetched only as often as keep_for allows."""
     with guard:
         lock = locks.setdefault(event, threading.Lock())
     with lock:
         old = cache.get(event)
-        if old and time.time() - old["at"] < (45 if old["pause"] else 12 if old["state"] == "in" else 600 if old["state"] == "post" else 120):
+        if old and time.time() - old["at"] < keep_for(old):
             return old
         new = load(series, event)
         if len(cache) > 40:

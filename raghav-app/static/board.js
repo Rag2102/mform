@@ -1,5 +1,5 @@
 /* Moving widgets around on Today: drag with a mouse, or by the handle on a touch screen. */
-import { A, $, save } from "./ui.js";
+import { A, $, $$, icon, save } from "./ui.js";
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), EASE = "cubic-bezier(.2, .8, .2, 1)";
 let drag = null;
 
@@ -35,3 +35,20 @@ function drop(e) {
   const next = [...$(".board").children].map(x => ({ k: x.dataset.w, z: size.get(x.dataset.w) })); if (JSON.stringify(next) !== JSON.stringify(A.S.widgets)) { A.S.widgets = next; save(); }
 }
 document.addEventListener("pointerup", drop); document.addEventListener("pointercancel", drop);
+
+/* A widget with more in it than fits gets a button that says how many are left. Pressing it lets that one widget scroll, until the pointer leaves it. */
+let rolling = "";
+export function fit() {
+  for (const b of $$("#view .w-body")) {
+    if (b.matches(".w-trip *")) continue; /* these are pictures, not lists */
+    if (b.closest(".w-now")) { const l = $(".w-list", b); while (l?.children.length > 1 && b.scrollHeight > b.clientHeight) l.lastElementChild.remove(); } /* its day line stays in view, with as many rows as fit above it */
+    const w = b.closest(".widget"), on = rolling === w.dataset.w, end = b.getBoundingClientRect().bottom - 20, l = b.querySelector(".w-list"), over = b.scrollHeight - b.clientHeight > 8, n = over && l && !on ? [...l.children].filter(x => x.getBoundingClientRect().bottom + b.scrollTop > end).length : 0;
+    b.classList.toggle("rolls", over && (on || !n)); b.classList.toggle("cut", n > 0); w.querySelector(".w-more")?.remove();
+    if (n && !A.arrange) w.insertAdjacentHTML("beforeend", `<button class="w-more" data-do="w-more" data-id="${w.dataset.w}">${icon("down")}${n} more<span class="sr"> in ${w.getAttribute("aria-label")}</span></button>`);
+  }
+}
+export function unroll(k) {
+  rolling = k; fit(); const w = $(`.widget[data-w="${k}"]`), b = w.querySelector(".w-body"); b.scrollTo({ top: b.clientHeight - 40, behavior: calm.matches ? "auto" : "smooth" });
+  const end = b.getBoundingClientRect().bottom - 6, next = [...b.querySelectorAll("button, a, input")].find(x => x.getBoundingClientRect().bottom > end); next?.focus({ preventScroll: true });
+}
+addEventListener("pointerover", e => { if (!rolling || e.pointerType !== "mouse" || e.target.closest?.(`.widget[data-w="${rolling}"]`)) return; const b = $(`.widget[data-w="${rolling}"] .w-body`); rolling = ""; if (b) { b.scrollTop = 0; fit(); } });

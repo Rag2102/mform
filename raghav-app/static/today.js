@@ -1,16 +1,14 @@
 /* Today, made of widgets. Each one draws itself at the size you pick; the order and sizes are saved with your data. */
-import { DAYS, LONG, MONTHS_LONG, WEEK, ymd, ym, pad, dayOf, addDays, mins, esc, clock, gap, daysTo, when, nice, span, matchList, tripPhase, dayPlan, upNext, rupees, monthMoney, fitWeek, hackSort } from "./lib.js";
-import { A, icon, go, dateBox, link, meter, count, tick, title, photo, addForm } from "./ui.js";
+import { DAYS, LONG, MONTHS_LONG, WEEK, ymd, ym, pad, addDays, mins, esc, clock, gap, daysTo, when, nice, span, dayPlan, upNext, rupees, monthMoney, fitWeek, hackSort } from "./lib.js";
+import { A, icon, go, dateBox, link, meter, count, tick, title, addForm } from "./ui.js";
 import { habitTicks, noticed } from "./habits.js";
-import { cover, stampFace, tilt } from "./travel.js";
+import { travelWidget } from "./travel.js";
 import { scoreCard, shownMatch, todaysMatches } from "./score.js";
 import { matchScore } from "./cricket.js";
-import { pan, finding, IDEAS } from "./bucket.js";
 import { envelopes } from "./money.js";
 import { designBar } from "./looks.js";
 import { attendWidget, markPair } from "./attend.js";
 
-const daily = (list, key) => list.length ? list[Math.floor(dayOf(key) / 864e5) % list.length] : null;
 const bare = (text, label, act, id) => `<div class="bare"><p>${text}</p>${label ? `<button class="btn small" data-do="${act}"${id ? ` data-id="${esc(id)}"` : ""}>${label}</button>` : ""}</div>`;
 const KIND = { test: "test", match: "game" };
 
@@ -54,13 +52,10 @@ export const WIDGETS = {
     const list = todaysMatches(now), m = shownMatch(now, list), live = m?.state === "in", mine = A.S.mine.filter(x => x.type === "match" && x.start && x.start.slice(0, 10) >= ymd(now)).sort((a, b) => a.start.localeCompare(b.start))[0];
     if (mine && (!m || (!live && !A.pick && mine.start < m.start))) return ["", `<button class="tie-in" data-do="own" data-id="${esc(mine.id)}"><b>${esc(mine.title)}</b><small>${nice(mine.start)}${mine.start.length > 10 ? `, ${clock(mine.start.slice(11, 16))}` : ""}</small></button>`];
     return m ? scoreCard(now, z, list) : !A.feed.updated ? ["", bare("Getting the match list. The first time takes a few seconds.")] : ["", bare("No match coming up in the sports you follow.", "Open Cricket", "cricket-back")]; } },
-  money: { name: "Money", sizes: "sm", first: "s", tab: "money", draw(now, z) {
+  money: { name: "Money", sizes: "sm", first: "m", tab: "money", draw(now, z) {
     const m = monthMoney(A.S, ym(now), now), b = A.S.budget.total;
     return [z === "m" ? link("Add", "spend") : `<button class="icon" data-do="spend" aria-label="Add spending">${icon("plus")}</button>`, `<p class="figure">${rupees(b ? Math.abs(m.left) : m.spent)}<small>${b ? (m.left >= 0 ? "left" : "over") : "spent"}</small></p>${envelopes(m, z === "m")}`]; } },
-  fitness: { name: "Fitness", sizes: "sm", first: "s", tab: "fitness", cls: "k-workout", draw(now) { const w = fitWeek(A.S, now); return [`<button class="icon" data-do="workout" aria-label="Log a workout">${icon("plus")}</button>`, `<p class="figure">${w.count}<small>of ${A.S.fitGoal} this week</small></p>${weekDots(now)}`]; } },
-  bucket: { name: "Bucket list", sizes: "sml", first: "l", tab: "bucket", cls: "pictured", draw(now, z) {
-    const left = A.S.bucket.filter(b => !b.done), b = left.find(b => finding(b.id) || Date.now() - (A.fresh[b.id] || 0) < 6e4) || daily(left, ymd(now)), young = b ? Date.now() - (A.fresh[b.id] || 0) : 9e9, src = b && photo(b.pic?.f);
-    return [left.length ? `<span class="small">${left.length} to go</span>` : "", b ? `<button class="wish-open${finding(b.id) ? " finding" : ""}" data-do="wish" data-id="${esc(b.id)}">${src ? `<span class="develop${young < 2600 ? " fresh" : ""}"${young < 2600 ? ` style="animation-delay:-${young}ms"` : ""}><img src="${src}" alt="" ${pan(b.id)}></span>` : `<span class="blankpic" aria-hidden="true">${icon("bucket")}</span>`}<span class="wish-name">${esc(b.text)}</span></button>` : `<div class="bare tempt"><p>${z === "l" ? "What do you want to do one day? Pick one and watch its photo appear, or write your own." : "Pick something for the list."}</p><div class="filters">${IDEAS.filter(i => !A.S.bucket.some(b => b.text === i)).slice(z === "l" ? 1 : 2, z === "l" ? 5 : 3).map(i => `<button class="chip" data-do="idea" data-id="${esc(i)}">${icon("plus")}${esc(i)}</button>`).join("")}${z === "s" ? "" : `<button class="chip" data-do="bucket-go">Write my own</button>`}</div></div>`]; } },
+  fitness: { name: "Fitness", sizes: "sm", first: "m", tab: "fitness", cls: "k-workout", draw(now) { const w = fitWeek(A.S, now); return [`<button class="icon" data-do="workout" aria-label="Log a workout">${icon("plus")}</button>`, `<p class="figure">${w.count}<small>of ${A.S.fitGoal} this week</small></p>${weekDots(now)}`]; } },
   dates: { name: "Dates coming up", sizes: "sml", first: "m", tab: "hackathons", draw(now, z) {
     const S = A.S, soon = [...Object.values(S.saved), ...S.mine.filter(x => x.type !== "match"), ...hackSort(S).flatMap(x => [{ id: x.id, hack: 1, title: x.name, start: x.start, deadline: x.deadline, place: x.place || "Hackathon" }, x.finals && { id: x.id, hack: 1, title: x.name, start: x.finals, place: `Final${x.finalsAt ? `, ${x.finalsAt}` : ""}` }]).filter(Boolean)].flatMap(x => [x.deadline && { ...x, at: x.deadline, what: "Registration closes" }, x.start && { ...x, at: x.start, what: x.venue || x.place || (x.type === "test" ? "Test" : "Starts") }]).filter(x => x && daysTo(x.at, now) >= 0).sort((a, b) => a.at.localeCompare(b.at));
     const hacks = soon.length ? [] : A.feed.hackathons.filter(x => x.ncr && x.deadline && daysTo(x.deadline, now) >= 0 && !S.hidden[x.id]).sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, z === "l" ? 6 : 3).map(x => ({ ...x, at: x.deadline, what: "Hackathon in Delhi NCR closes" }));
@@ -68,25 +63,20 @@ export const WIDGETS = {
     return [z === "s" ? `<button class="icon" data-do="own" aria-label="Add a date">${icon("plus")}</button>` : link("Add a date", "own"), list.length ? `<ul class="w-list">${list.slice(0, 12).map(x => `<li class="k-${KIND[x.type] || "event"}">${dateBox(x.at, daysTo(x.at, now) < 4)}<div class="main">${x.hack || S.mine.some(m => m.id === x.id) ? `<button class="name" data-do="${x.hack ? "hack" : "own"}" data-id="${esc(x.id)}">${esc(x.title)}</button>` : title(x.title, x.url)}<small>${esc(x.what)}, ${when(daysTo(x.at, now)).toLowerCase()}</small></div></li>`).join("")}</ul>` : bare("Tests and starred hackathons show here with their deadlines.", z === "s" ? "" : "Find a hackathon", "hack-go")]; } },
   week: { name: "This week", sizes: "ml", first: "m", tab: "calendar", draw(now, z) {
     return ["", `<div class="week-strip">${Array.from({ length: 7 }, (_, i) => { const d = addDays(now, i), k = ymd(d), p = dayPlan(A.S, A.feed, d, now).filter(x => x.kind !== "habit"); return `<button data-do="day" data-id="${k}" class="${i ? "" : "is-today"}"><small>${i ? DAYS[d.getDay()] : "Today"}</small><b>${d.getDate()}</b><span class="sr">, ${p.length} planned</span><span class="pips" aria-hidden="true">${p.slice(0, z === "l" ? 5 : 4).map(x => z === "l" ? `<i class="k-${x.kind}">${esc(x.name)}</i>` : `<i class="k-${x.kind}"></i>`).join("")}</span></button>`; }).join("")}</div>`]; } },
-  college: { name: "College", sizes: "sm", first: "s", tab: "college", cls: "k-class", draw(now, z) {
+  college: { name: "College", sizes: "sm", first: "m", tab: "college", cls: "k-class", draw(now, z) {
     const S = A.S; if (!S.classes.length) return ["", bare(z === "s" ? "No timetable yet." : "Paste your timetable once and every class shows up on its day.", "Paste it", "paste")];
     for (let i = 0; i < 8; i++) { const d = addDays(now, i), c = S.classes.filter(c => c.day === d.getDay() && !S.skips[ymd(d) + c.id] && (i || mins(c.end) > now.getHours() * 60 + now.getMinutes())).sort((a, b) => a.start.localeCompare(b.start)); if (c.length) return ["", `<button class="next-class" data-do="class" data-id="${esc(c[0].id)}"><small>${i === 0 && mins(c[0].start) <= now.getHours() * 60 + now.getMinutes() ? `On now, until ${clock(c[0].end)}` : `${i === 0 ? "Next class" : i === 1 ? "Tomorrow" : LONG[d.getDay()]}, ${clock(c[0].start)}`}</small><b>${esc(c[0].name)}</b><small>${esc(c[0].room)}</small></button>${z === "m" && c.length > 1 ? `<p class="dim small">Then ${esc(c.slice(1).map(x => `${x.name} at ${clock(x.start)}`).join(", "))}</p>` : ""}${i === 0 || z === "m" ? go(c[0].link, "Join class") : ""}`]; }
     return ["", bare("No classes this week.")]; } },
   attend: { name: "Attendance", sizes: "sml", first: "m", tab: "college", cls: "k-class", draw: attendWidget },
-  trip: { name: "Travel", sizes: "sm", first: "s", tab: "travel", cls: "journey", draw(now, z) {
-    const S = A.S, next = S.trips.filter(x => ["now", "next"].includes(tripPhase(x, now))).sort((a, b) => a.start.localeCompare(b.start))[0], n = next && daysTo(next.start, now);
-    if (next) return ["", `<button class="boarding" data-do="trip-open" data-id="${esc(next.id)}"><b>${esc(next.place)}</b><small>${n > 0 ? `${count(n, "day")} to go` : "You're there now"}</small>${z === "m" ? `<small>${span(next.start, next.end)}</small>` : ""}</button>`];
-    const past = daily(S.trips.filter(x => tripPhase(x, now) === "past"), ymd(now)); if (past) return ["", `<button class="stamp mini" style="--tilt:${tilt(past.id)}deg" data-do="trip-open" data-id="${esc(past.id)}" >${stampFace(past, cover(past))}</button>`];
-    return ["", bare("Where to next?", "Plan a trip", "trip")]; } },
-  memory: { name: "Favourite photo", sizes: "sml", first: "m", tab: "travel", cls: "pictured", draw(now) {
-    const favs = A.S.trips.flatMap(x => (x.photos || []).filter(p => p.fav && photo(p.f)).map(p => ({ ...p, t: x }))), m = daily(favs, ymd(now)), last = A.S.trips.find(x => tripPhase(x, now) === "past");
-    return ["", m ? `<button class="wish-open" data-do="light" data-id="${esc(m.t.id)}/${esc(m.f)}"><img src="${photo(m.f)}" alt="" ${pan(m.f)}><span class="wish-name">${esc(m.t.place)}${m.t.start ? `<small>${MONTHS_LONG[dayOf(m.t.start).getMonth()]} ${m.t.start.slice(0, 4)}</small>` : ""}</span></button>` : last ? bare(`Add photos from ${esc(last.place)} and heart your favourites. They take turns here.`, "Add photos", "trip-open", last.id) : bare("Heart a travel photo and it shows up here.", "Add a place I've been", "trip-past")]; } }
+  trip: { name: "Travel", sizes: "sml", first: "l", tab: "travel", cls: "journey", draw: travelWidget }
 };
-const FIRST = ["now", "match", "plan", "attend", "habits", "tasks", "bucket", "fitness", "money", "dates", "week", "trip", "college", "memory"];
+const FIRST = ["now", "match", "plan", "attend", "habits", "tasks", "trip", "fitness", "money", "dates", "week", "college"];
 export const SIZES = { s: "Small", m: "Wide", l: "Large" };
 /* The saved arrangement, or the first one. Unknown and repeated names are dropped, so old data still opens. */
 export function board(S) {
-  const seen = new Set(), ok = (S.widgets || []).filter(w => WIDGETS[w.k] && !seen.has(w.k) && seen.add(w.k)).map(w => ({ k: w.k, z: WIDGETS[w.k].sizes.includes(w.z) ? w.z : WIDGETS[w.k].first }));
+  /* Travel took the place of the bucket list, so an older arrangement gets it there, at the same size. */
+  let saved = S.widgets || []; if (saved.some(w => w.k === "bucket")) saved = saved.filter(w => w.k !== "trip").map(w => w.k === "bucket" ? { ...w, k: "trip" } : w);
+  const seen = new Set(), ok = saved.filter(w => WIDGETS[w.k] && !seen.has(w.k) && seen.add(w.k)).map(w => ({ k: w.k, z: WIDGETS[w.k].sizes.includes(w.z) ? w.z : WIDGETS[w.k].first }));
   return ok.length ? ok : FIRST.map(k => ({ k, z: WIDGETS[k].first }));
 }
 function frame(w, now, i, n) {
