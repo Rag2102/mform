@@ -33,6 +33,10 @@ import WebKit
         _ = add("Go", Self.places.enumerated().map { i, p in item(p.0, #selector(go), i < 9 ? "\(i + 1)" : "", .command, self, p.1) })
         let plus = item("Zoom In", #selector(size), "=", .command, self, 1); plus.isHidden = true; plus.allowsKeyEquivalentWhenHidden = true  // so Command and = works without Shift
         _ = add("View", [item("Actual Size", #selector(size), "0", .command, self, 0), item("Zoom In", #selector(size), "+", .command, self, 1), plus, item("Zoom Out", #selector(size), "-", .command, self, -1), line(), item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
+        let far: NSEvent.ModifierFlags = [.command, .option]
+        _ = add("Watch", Watch.sites.sorted { $0.value.name < $1.value.name }.map { item("Open " + $0.value.name, #selector(site), "", .command, self, $0.key) } + [line(), item("Play or Pause", #selector(watch), "p", far, self, "play"), item("Sound On or Off", #selector(watch), "m", far, self, "sound"), item("Go to Live", #selector(watch), "l", far, self, "live"), line(),
+            item("Beside the App", #selector(watch), "1", far, self, "side"), item("Fill the Window", #selector(watch), "2", far, self, "full"), item("Small, in a Corner", #selector(watch), "3", far, self, "small"), item("Larger", #selector(watch), "+", far, self, "larger"), item("Smaller", #selector(watch), "-", far, self, "smaller"), line(),
+            item("Find the Match Again", #selector(watch), "", .command, self, "again"), item("Close the Video", #selector(watch), "w", far, self, "close"), line(), item("Sign Out of These Sites…", #selector(forget), "", .command, self)])
         let w = add("Window", [item("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Zoom", #selector(NSWindow.performZoom(_:))), line(), item("Show Raghav", #selector(open), "1", [.command, .shift], self)])
         NSApp.mainMenu = bar; NSApp.windowsMenu = w
     }
@@ -40,5 +44,16 @@ import WebKit
     @objc private func size(_ i: NSMenuItem) { home.size(i.representedObject as? Int ?? 0) }
     @objc private func open(_ i: NSMenuItem) { home.show() }
     @objc private func backup(_ i: NSMenuItem) { home.backup() }
-    func validateMenuItem(_ i: NSMenuItem) -> Bool { home.ready || i.action == #selector(open) }
+    @objc private func site(_ i: NSMenuItem) { home.open(i.representedObject as? String ?? "", nil) }
+    @objc private func forget(_ i: NSMenuItem) { home.forget() }
+    @objc private func watch(_ i: NSMenuItem) {
+        guard let w = home.watch, let what = i.representedObject as? String else { return }
+        switch what { case "again": w.again(); case "close": w.close(); case "larger": home.stage.step(1); case "smaller": home.stage.step(-1); case "side", "full", "small": home.stage.place = .init(rawValue: what)!; default: w.press(what) }
+    }
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        guard i.action == #selector(watch) else { return home.ready || i.action == #selector(open) }
+        guard let w = home.watch, let what = i.representedObject as? String else { return false }
+        if ["side", "full", "small"].contains(what) { i.state = home.stage.place.rawValue == what ? .on : .off }
+        return switch what { case "play", "sound": w.state.video; case "live": w.state.behind > 0; case "again": !w.event.isEmpty; case "larger", "smaller": home.stage.place != .full; default: true }
+    }
 }

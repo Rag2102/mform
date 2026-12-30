@@ -46,6 +46,8 @@ on.back = sync; /* the browser version may have saved something meanwhile */
 on.leave = async () => { await flush(); await api("/api/state"); };
 on.visit = tab => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); A.go(tab); };
 
+on.watching = (event, app, place) => { const was = A.watching?.event; A.watching = app ? { event, app, place } : null; document.body.classList.toggle("watching", !!app); if (was !== A.watching?.event && !A.arrange) A.render(true); };
+
 /* IMS opens in its own screen. When you press the button there, the rows of the attendance table arrive here to be checked and saved. */
 on.ims = rows => arrived(ATTENDFORMS, rows);
 document.addEventListener("click", e => { if (e.target.closest?.("[data-do=phone-ims]")) send("portal", { read: String(reader) }); }, true);

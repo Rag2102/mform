@@ -293,11 +293,11 @@ export function learn(S, now = new Date()) {
 }
 
 /* ---------- where to watch cricket in India ---------- */
-export const APPS = { hotstar: ["JioHotstar", "https://www.hotstar.com/in/sports/cricket"], sony: ["Sony LIV", "https://www.sonyliv.com/sports"], fancode: ["FanCode", "https://www.fancode.com/cricket"] };
+export const APPS = { hotstar: ["JioHotstar", "https://www.hotstar.com/in/sports/cricket"], sony: ["Sony LIV", "https://www.sonyliv.com/custompage/sports-2245"], fancode: ["FanCode", "https://www.fancode.com/cricket"] };
 /* Every series on the list was checked on 26 December 2026. The host country decides, except that JioHotstar also has India's own tours of South Africa. */
 const HOSTS = { India: ["hotstar", "Star Sports", 1], "South Africa": ["fancode", "", 1], Australia: ["fancode", "Eurosport", 1], England: ["sony", "Sony Sports", 1], "New Zealand": ["sony", "Sony Sports", 1], "West Indies": ["fancode", "", 1], Ireland: ["fancode", "", 1], Zimbabwe: ["fancode", "", 0], Afghanistan: ["fancode", "", 0], "Sri Lanka": ["", "", 0], Bangladesh: ["", "", 0], Pakistan: ["", "", 0] };
 export function watchIn(m) {
-  const s = m.series || "", make = (app, tv, sure, more = "") => ({ app: app ? APPS[app][0] : "", url: app ? APPS[app][1] : "", tv, sure: !!sure, more });
+  const s = m.series || "", make = (app, tv, sure, more = "") => ({ key: app, app: app ? APPS[app][0] : "", url: app ? APPS[app][1] : "", tv, sure: !!sure, more });
   if (/Asia Cup/i.test(s)) return make("sony", "Sony Sports", 1);
   if (/Indian Premier League|Women's Premier League/i.test(s)) return make("hotstar", "Star Sports", 1);
   if (/^SA20/i.test(s)) return make("hotstar", "Star Sports", 1);

@@ -61,6 +61,8 @@ def build(out=OUT, ident=ID, name="Raghav", swift=None):
     for f in ("early.js", "phone.js"):
         shutil.copy(os.path.join(PHONE, "Raghav", "phone", f), os.path.join(res, "mac"))
     shutil.copy(os.path.join(HERE, "page", "mac.css"), os.path.join(res, "mac"))
+    os.makedirs(os.path.join(res, "watch"))  # kept out of mac/, because those files are given to the app's own page
+    shutil.copy(os.path.join(HERE, "page", "watch.js"), os.path.join(res, "watch"))
     shutil.copy(os.path.join(HERE, "Raghav.icns"), res)
     with open(os.path.join(box, "Info.plist"), "wb") as f:
         plistlib.dump({

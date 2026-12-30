@@ -1,5 +1,5 @@
 /* Cricket: internationals and four leagues (IPL, BBL, WPL, SA20), and one match in detail. */
-import { ymd, addDays, dayOf, esc, clock, gap, nice, span, daysTo, when, matchEnd, watchIn, wanted, MONTHS } from "./lib.js";
+import { ymd, addDays, dayOf, esc, clock, gap, nice, span, daysTo, when, matchEnd, watchIn, wanted, APPS, MONTHS } from "./lib.js";
 import { A, icon, head, sub, link, chips, go, count } from "./ui.js";
 import { shirt, kit, LEAGUES, CLUBS } from "./kit.js";
 
@@ -16,10 +16,13 @@ export const matchScore = m => {
 /* Before the start: the toss, from whichever place has it first. */
 const tossNow = m => tossLine(A.live[m.id] || m, A.match?.id === m.event ? A.match : null);
 
+/* The Mac app plays a match inside its own window. Everywhere else the button opens the site. */
+const inside = () => window.phoneWatch === true, onNow = m => A.watching?.event === m.event && !!m.event;
+const siteLink = k => inside() ? `<button class="link" data-do="watch-site" data-id="${k}">${APPS[k][0]}</button>` : go(APPS[k][1], APPS[k][0], "link");
 export function watchBox(m, full) {
-  const w = watchIn(m);
-  if (!w.app) return full ? `<p class="dim">No confirmed India broadcaster for this series. Check ${go("https://www.fancode.com/cricket", "FanCode", "link")} or ${go("https://www.sonyliv.com/sports", "Sony LIV", "link")}.</p>` : "";
-  return full ? `<div class="acts">${go(w.url, `${icon("tv")}Watch on ${w.app}`, "btn main")}</div><p class="dim small">${w.sure ? `${w.app} streams this series in India${w.tv ? `, and ${w.tv} shows it on TV` : ". No TV channel here has it"}. You may need a ${w.app === "FanCode" ? "match pass, a series pass or a subscription" : "subscription"}.` : `${w.app} usually streams this team's home matches in India. Check there first.`} ${w.more}</p>` : go(w.url, `${icon("tv")}${w.app}`, "btn small");
+  const w = watchIn(m), on = onNow(m), play = (label, cls) => inside() ? `<button class="${cls}" data-do="watch" data-id="${esc(m.event)}"${on ? ` aria-pressed="true"` : ""}>${icon("tv")}${on ? full ? `Watching on ${w.app}` : "Watching" : label}</button>` : go(w.url, `${icon("tv")}${label}`, cls);
+  if (!w.app) return full ? `<p class="dim">No confirmed India broadcaster for this series. Check ${siteLink("fancode")} or ${siteLink("sony")}.</p>` : "";
+  return full ? `<div class="acts">${play(`Watch on ${w.app}`, "btn main")}${inside() ? go(w.url, "Open in your browser", "btn") : ""}</div><p class="dim small">${inside() ? `It plays here in the app. The first time, sign in on ${w.app}'s own page. ` : ""}${w.sure ? `${w.app} streams this series in India${w.tv ? `, and ${w.tv} shows it on TV` : ". No TV channel here has it"}. You may need a ${w.app === "FanCode" ? "match pass, a series pass or a subscription" : "subscription"}.` : `${w.app} usually streams this team's home matches in India. Check there first.`} ${w.more}</p>` : play(w.app, "btn small");
 }
 /* ---------- the toss, the named players, and who bats next ---------- */
 /* "" until it's made. The match's own page says it one way and the list of matches another. */

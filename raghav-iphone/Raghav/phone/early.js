@@ -51,6 +51,8 @@
     fresh() { this.on.fresh?.(); },
     ims(rows) { this.on.ims?.(rows); },
     visit(tab) { this.on.visit?.(tab); },
+    /* Mac only: which match is playing beside the page, where, and in what size. */
+    watching(event, app, place) { this.on.watching?.(event, app, place); },
     /* Room for the window buttons on a Mac, and saving before it quits. */
     frame(up) { document.documentElement.style.setProperty("--up", up + "px"); },
     back() { this.on.back?.(); },

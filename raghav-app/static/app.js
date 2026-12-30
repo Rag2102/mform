@@ -1,5 +1,5 @@
 /* Starts the app and connects every button, form and spoken command to the data. */
-import { LONG, dayRecord, ymd, ym, pad, dayOf, addDays, mins, esc, safeUrl, nice, clock, uid, fill, dayPlan, daysTo, matchEnd, parseTask, parseSpend, parseWorkout, splitTasks, splitSpoken, tidySpeech, spendCsv, icsFile, nextWall, toneOf, palette, dimming, rupees, kindOf, habitDone, habitDue, learn, WEEK, tripPhase } from "./lib.js";
+import { LONG, dayRecord, ymd, ym, pad, dayOf, addDays, mins, esc, safeUrl, nice, clock, uid, fill, dayPlan, daysTo, matchEnd, parseTask, parseSpend, parseWorkout, splitTasks, splitSpoken, tidySpeech, spendCsv, icsFile, nextWall, toneOf, palette, dimming, rupees, kindOf, habitDone, habitDue, learn, WEEK, tripPhase, watchIn } from "./lib.js";
 import { A, $, $$, api, save, flush, sync, change, undo, toast, dlg, open, ask, icon, ext, myFace, upload, download, photo, bin, emptyBin } from "./ui.js";
 import { VIEWS, NAV } from "./views.js";
 import { PEEK } from "./peek.js";
@@ -234,7 +234,10 @@ const DO = {
   hf: k => { A.filter.hack = k; A.render(); }, lf: k => { A.filter.log = k; A.more = 40; A.render(); }, cr: k => { A.filter.cr = k; A.more = 40; A.render(); loadTable(); }, team: n => { A.S.settings.teams = flip(A.S.settings.teams, n); save(); toast(A.S.settings.teams.includes(n) ? `${n} matches now show on Today and in Calendar.` : `No longer following ${n}.`); }, "match-tab": k => { A.matchTab = k; A.render(); }, "av-tab": k => { A.avatarTab = k; A.render(); },
   star(id) { if (A.S.saved[id]) delete A.S.saved[id]; else { const x = A.feed.hackathons.find(x => x.id === id); if (!x) return; A.S.saved[id] = x; toast("Added to your dates."); } save(); },
   hide: id => { change(() => { A.S.hidden[id] = 1; delete A.S.saved[id]; }); toast("Hidden.", true); }, unhide: () => { A.S.hidden = {}; save(); toast("Hidden listings are back."); },
-  match: id => { A.matchError = ""; if (A.tab === "cricket" && A.item === id) loadMatch(); else A.go("cricket", id); }, "cricket-back": () => A.go("cricket"), "score-pick": id => { A.pick = id; A.render(); loadMatch(); },
+  match: id => { A.matchError = ""; if (A.tab === "cricket" && A.item === id) loadMatch(); else A.go("cricket", id); }, "cricket-back": () => A.go("cricket"),
+  /* Mac app only: the match plays beside its own scorecard. The app looks for it in the site's list by its teams and which match of the series it is. */
+  watch: id => { const m = findMatch(id), w = m && watchIn(m); if (!w?.key) return; if (A.tab !== "cricket" || A.item !== id) A.go("cricket", id); window.phone.send("watch", { app: w.key, match: { event: m.event, title: m.title, state: m.state, detail: m.detail || "", series: m.series || "", women: !!(m.women || m.cup === "wpl"), teams: (m.teams || []).map(t => ({ name: t.name, abbr: t.abbr || "" })) } }); },
+  "watch-site": id => window.phone.send("watch", { app: id }), "score-pick": id => { A.pick = id; A.render(); loadMatch(); },
   async refresh(_, el) { el.disabled = true; el.textContent = "Refreshing"; toast("Checking for new listings. This takes up to a minute."); try { const r = await api("/api/refresh", { method: "POST" }); await loadFeed(); toast(r.ran ? "Listings are up to date." : "A refresh is already running."); } catch { toast("Couldn't refresh. Check your internet connection."); } A.render(); },
   ics(id) {
     const m = A.feed.matches.find(x => x.id === id), x = m || find("mine", id); if (!x) return; const s = icsAt(x.start), len = !m ? 2 : /Test/.test(m.detail) ? 8 : /ODI/.test(m.detail) ? 8 : m.sport === "football" ? 2 : 4;
